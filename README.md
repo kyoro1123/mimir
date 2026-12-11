@@ -7,7 +7,6 @@ agent/   游戏内 Agent（py2.7 / py3 兼容，只用标准库）：导出剧�
 core/    Mimir Core（Python 3.12 · FastAPI）：游戏库、剧情图构建、与 Agent 通信、提供 UI
 ui/      流程图界面（React · xyflow · ELK）
 docs/    设计文档（system-design.md）与 M0 验证记录
-tools/   m0.py：不经过 Core、直接调试 Agent 的命令行工具
 ```
 
 ## 运行

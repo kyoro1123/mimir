@@ -28,6 +28,15 @@ AGENT_LEFTOVERS = AGENT_FILES + ("zz_mimir.rpyc", "zz_mimir.rpyc.bak", "mimir_ag
 SKIP_DIRS = {"saves", "cache", "__pycache__", "tl"}
 
 
+def build_story(ex: Export) -> StoryGraph:
+    """Export -> story graph: build, simplify, mark choices that matter, group scenes."""
+    g = build_graph(ex)
+    simplify(g)
+    annotate_impact(g, ex)
+    assign_groups(g)
+    return g
+
+
 def data_root() -> Path:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
     return Path(base) / "Mimir"
@@ -149,11 +158,7 @@ class Project:
 
     def rebuild(self) -> None:
         assert self.export is not None
-        g = build_graph(self.export)
-        simplify(g)
-        annotate_impact(g, self.export)
-        assign_groups(g)
-        self.graph = g
+        self.graph = build_story(self.export)
         self._apply_learned()
 
     def _apply_learned(self) -> None:

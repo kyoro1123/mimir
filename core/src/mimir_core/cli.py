@@ -5,46 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter
 
 from .export import load_export
 from .graph import build_graph
-from .groups import assign_groups
-from .impact import annotate_impact
-from .simplify import simplify
+from .project import build_story
 
 
 def cmd_graph(args: argparse.Namespace) -> None:
     ex = load_export(args.export)
-    g = build_graph(ex)
-    if not args.raw:
-        simplify(g)
-        annotate_impact(g, ex)
-        assign_groups(g)
+    g = build_graph(ex) if args.raw else build_story(ex)
     print(json.dumps(g.stats, indent=2, ensure_ascii=False))
-
-    nodes = list(g.nodes.values())
-    outdeg = Counter(len(n.out) for n in nodes)
-    print("out-degree histogram:", dict(sorted(outdeg.items())))
-    lab = Counter(len(n.labels) for n in nodes)
-    print("labels-per-node histogram:", dict(sorted(lab.items())))
-
-    print("\nroots:", g.roots[:10], "..." if len(g.roots) > 10 else "")
-    print("\nlargest nodes:")
-    for n in sorted(nodes, key=lambda n: -n.lines)[:8]:
-        print(f"  {n.lines:5d} lines  {len(n.labels):2d} labels  {n.title}")
-
-    print("\nsample branching nodes:")
-    for n in [n for n in nodes if len(n.out) > 1][: args.sample]:
-        print(f"  [{n.key}] {n.title}  ({n.lines} lines, {len(n.labels)} labels, cover={'y' if n.cover else 'n'})")
-        for e in n.out:
-            text = (e["text"] or "")[:60]
-            print(f"      --{e['kind']}--> {e['to']}   {text}")
-
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(g.to_json(), f, ensure_ascii=False)
-        print("\nwrote", args.out)
+        print("wrote", args.out)
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
@@ -53,7 +27,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
 
     import uvicorn
 
-    from .library import Library, NotAGame
+    from .library import Library
     from .project import repo_agent_dir
     from .server import create_app
 
@@ -62,7 +36,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
     if args.game:
         try:
             open_root = library.add(args.game)["root"]
-        except NotAGame as e:
+        except ValueError as e:
             raise SystemExit(str(e)) from e
     ui_dist = repo_agent_dir().parent / "ui" / "dist"
     app = create_app(library, ui_dist if ui_dist.is_dir() else None, open_root)
@@ -88,9 +62,8 @@ def main(argv: list[str] | None = None) -> None:
 
     g = sub.add_parser("graph", help="build the story graph from an export and print stats")
     g.add_argument("export")
-    g.add_argument("--out")
-    g.add_argument("--sample", type=int, default=8)
-    g.add_argument("--raw", action="store_true", help="skip node-level simplification")
+    g.add_argument("--out", help="write the graph as JSON")
+    g.add_argument("--raw", action="store_true", help="skip the passes after building")
     g.set_defaults(func=cmd_graph)
 
     s = sub.add_parser("serve", help="serve the UI; games are added and switched from it")

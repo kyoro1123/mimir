@@ -14,21 +14,13 @@ from typing import Any
 from .project import data_root
 
 
-class NotAGame(ValueError):
-    pass
-
-
 def find_game_root(path: str | Path) -> Path:
-    """Accept the game folder itself, its game/ subfolder, or a file inside it."""
-    p = Path(path).expanduser()
-    if p.is_file():
-        p = p.parent
-    p = p.resolve()
+    """The game folder (the one holding game/); its game/ subfolder works too."""
+    p = Path(path).expanduser().resolve()
     for cand in (p, p.parent):
-        game = cand / "game"
-        if game.is_dir() and ((cand / "renpy").is_dir() or any(game.glob("*.rp[ay]*")) or any(cand.glob("*.exe"))):
+        if (cand / "game").is_dir():
             return cand
-    raise NotAGame(f"不是 Ren'Py 游戏文件夹（找不到 game/ 目录）：{p}")
+    raise ValueError(f"不是 Ren'Py 游戏文件夹（找不到 game/ 目录）：{p}")
 
 
 class Library:

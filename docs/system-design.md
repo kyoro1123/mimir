@@ -51,9 +51,7 @@ Agent（game/zz_mimir.rpy · py2.7/py3 兼容 · 只用标准库）
   - Agent 只做游戏进程里非做不可的事，越薄越好；
   - 业务逻辑（聚合、缩略图、状态映射）全部放在 Core。这样 Agent 用的是 py2/3 兼容写法，Core 则可以自由使用现代 Python 生态。
   - v1 不做桌面壳。用户运行 `mimir serve` 后打开浏览器，在界面里添加、切换游戏；Core 负责给打开的游戏安装 Agent（见 §7 游戏库）。
-- **本地安全**：
-  - Core 只监听 127.0.0.1，并且只接受 Host 和 Origin 都是本机的请求。否则别的网页可以借浏览器调用 API（跨站请求、DNS rebinding），例如添加一个文件夹并运行其中的 exe。
-  - Agent 只接受带 token 请求头的请求。token 每次启动随机生成，写在 `game/mimir_agent.json`，不放进 URL。
+- **本地访问**：Core 和 Agent 都只监听 127.0.0.1。Agent 要求请求头带 token（每次启动随机生成，写在 `game/mimir_agent.json`）。验证阶段不做更多防护，做成给别人用的应用时再补。
 - **为什么 UI 不直接由 Agent 提供**：
   - 不启动游戏也要能浏览流程图；
   - 图片处理不应该占用游戏进程；
@@ -164,7 +162,7 @@ Node {
   beats[],    # 有序内容：台词 / 场景切换 / 视频 / 装饰性选项（含效果）
   media[],    # 去重后的场景与视频序列，作为详情页图片条
   cover,      # media[0]；节点内没有任何视觉时，继承唯一前驱的最后一张
-  out[]: { to, kind: seq|jump|choice|condition|call|dynamic|shared|ref|learned, text?, cond? }
+  out[]: { to, kind: seq|jump|choice|condition|call|screen|dynamic|shared|ref|learned, text?, cond? }
 }
 ```
 

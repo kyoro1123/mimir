@@ -158,17 +158,6 @@ class _Builder:
         sid = self.labels.get(name)
         return sid if sid in self.stmts else None
 
-    def _dynamic_candidates(self, var: str) -> list[str]:
-        """Targets of `jump expression VAR`: string literals assigned to VAR."""
-        pat = re.compile(r"\b" + re.escape(var.strip()) + r"""\s*=\s*['"]([^'"]+)['"]""")
-        found: list[str] = []
-        for s in self.stmts.values():
-            if s["t"] == "Python":
-                for m in pat.finditer(s.get("code") or ""):
-                    if m.group(1) in self.labels and m.group(1) not in found:
-                        found.append(m.group(1))
-        return found
-
     def build_cfg(self) -> None:
         stmts = self.stmts
         exists = stmts.__contains__
@@ -211,11 +200,7 @@ class _Builder:
 
             if t == "Jump":
                 if s.get("expr"):
-                    cands = self._dynamic_candidates(s["target"])
-                    for c in cands:
-                        edges.append(Edge(self.labels[c], "dynamic", cond=s["target"]))
-                    if not cands:
-                        self.dynamic_exits.add(sid)
+                    self.dynamic_exits.add(sid)  # target computed at run time: an open exit
                 else:
                     tgt = self._label_stmt(s["target"])
                     if tgt:
@@ -290,11 +275,11 @@ class _Builder:
                     succ[r].append(Edge(ret_to, "seq"))
         self.succ = succ
 
-    def _has_dialogue(self, label_sid: str, limit: int = 5000) -> bool:
+    def _has_dialogue(self, label_sid: str) -> bool:
         """Does the subroutine starting at this label say anything (raw flow)?"""
         seen = {label_sid}
         q = deque([label_sid])
-        while q and len(seen) < limit:
+        while q:
             s = q.popleft()
             st = self.stmts[s]
             if st["t"] in SAY_TYPES or st["t"] == "Menu":

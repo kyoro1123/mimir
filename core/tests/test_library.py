@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from mimir_core.library import Library, NotAGame, find_game_root
+from mimir_core.library import Library, find_game_root
 from mimir_core.project import Project
 from mimir_core.server import create_app
 
@@ -26,7 +26,7 @@ def env(tmp_path, monkeypatch):
 def test_find_game_root_accepts_game_subfolder(env):
     root = fake_game(env, "Alpha")
     assert find_game_root(root / "game") == root.resolve()
-    with pytest.raises(NotAGame):
+    with pytest.raises(ValueError):
         find_game_root(env / "appdata")
 
 
@@ -37,7 +37,7 @@ def test_launcher_is_the_exe_next_to_the_py_script(env):
 def test_add_switch_remove(env):
     a, b = fake_game(env, "Alpha"), fake_game(env, "Beta")
     lib = Library(env / "library.json")
-    with TestClient(create_app(lib), base_url="http://127.0.0.1") as client:
+    with TestClient(create_app(lib)) as client:
         assert client.get("/api/games").json() == {"current": None, "games": []}
         assert client.get("/api/graph").json()["ready"] is False
 
@@ -62,11 +62,3 @@ def test_add_switch_remove(env):
     # The library persists, and the last opened game reopens on start.
     lib2 = Library(env / "library.json")
     assert [g["name"] for g in lib2.games] == ["Beta"]
-
-
-def test_rejects_requests_from_other_sites(env):
-    with TestClient(create_app(Library(env / "library.json")), base_url="http://127.0.0.1") as client:
-        assert client.get("/api/games").status_code == 200
-        assert client.get("/api/games", headers={"Origin": "http://localhost:5173"}).status_code == 200
-        assert client.post("/api/launch", headers={"Origin": "https://evil.example"}).status_code == 403
-        assert client.get("/api/games", headers={"Host": "rebind.evil.example"}).status_code == 403

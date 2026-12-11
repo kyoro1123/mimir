@@ -14,7 +14,6 @@
 from __future__ import print_function
 
 import gzip
-import hmac
 import io
 import json
 import os
@@ -352,28 +351,20 @@ def build_export():
     }
 
 
-_export_cache = {"gz": None, "stats": None}
+_export = {"gz": None}  # built once per game run
 _export_lock = threading.Lock()
 
 
 def export_gz():
     with _export_lock:
-        if _export_cache["gz"] is None:
+        if _export["gz"] is None:
             data = build_export()
-            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
             buf = io.BytesIO()
-            f = gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6)
-            try:
-                f.write(raw)
-            finally:
-                f.close()
-            _export_cache["gz"] = buf.getvalue()
-            stats = dict(data["stats"])
-            stats["raw_bytes"] = len(raw)
-            stats["gz_bytes"] = len(_export_cache["gz"])
-            _export_cache["stats"] = stats
-            _log("export built: %r" % (stats,))
-        return _export_cache["gz"]
+            with gzip.GzipFile(fileobj=buf, mode="wb") as f:
+                f.write(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            _export["gz"] = buf.getvalue()
+            _log("export built: %r" % (data["stats"],))
+        return _export["gz"]
 
 
 def seen_ids():
@@ -546,11 +537,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authorized(self):
-        # Header only: a token in the URL would end up in logs and histories.
-        try:
-            return hmac.compare_digest(str(self.headers.get("X-Mimir-Token") or ""), TOKEN)
-        except TypeError:  # non-ASCII header
-            return False
+        return self.headers.get("X-Mimir-Token") == TOKEN
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -573,9 +560,6 @@ class Handler(BaseHTTPRequestHandler):
                 })
             if url.path == "/export":
                 return self._send(200, export_gz(), "application/json", {"Content-Encoding": "gzip"})
-            if url.path == "/export/stats":
-                export_gz()
-                return self._send(200, _export_cache["stats"])
             if url.path == "/seen":
                 export_gz()  # registers all ids
                 return self._send(200, seen_ids())
@@ -604,8 +588,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()
-            if not isinstance(body, dict):
-                raise ValueError("body must be a JSON object")
         except Exception as e:
             return self._send(400, {"error": text_type(e)})
         body["op"] = op
@@ -655,16 +637,10 @@ def _start_server():
         except Exception:
             pass
 
-    srv = None
-    for port in [DEFAULT_PORT + i for i in range(10)] + [0]:
-        try:
-            srv = Server(("127.0.0.1", port), Handler)
-            break
-        except Exception:
-            continue
-    if srv is None:
-        _log("could not bind any port")
-        return
+    try:
+        srv = Server(("127.0.0.1", DEFAULT_PORT), Handler)
+    except Exception:  # taken (another game running): any free port, Core reads it from the json
+        srv = Server(("127.0.0.1", 0), Handler)
 
     sys.modules["_mimir_agent_server"] = srv
     t = threading.Thread(target=srv.serve_forever, name="mimir-agent")
