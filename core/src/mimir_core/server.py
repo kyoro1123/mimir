@@ -123,6 +123,9 @@ class GameSession:
 
     async def _agent_loop(self) -> None:
         while True:
+            # Between game sessions: keep the agent current, so the next launch
+            # loads the latest one (and re-exports if it exports more).
+            await asyncio.to_thread(self.project.install_agent)
             info = self.project.agent_info()
             if info:
                 self.info = info
