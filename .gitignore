@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Ren'Py compiled output of our agent (test copies)
+*.rpyc
+
+# Local test games & caches — never commit game content
+testgames/
+.mimir-cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
