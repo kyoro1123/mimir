@@ -1,0 +1,651 @@
+# Mimir Agent (M0 validation build).
+#
+# Loaded by zz_mimir.rpy at `init 999`. It:
+#   * starts a localhost-only, token-protected HTTP server in a daemon thread;
+#   * registers a periodic callback (main thread, ~20 Hz) that executes queued
+#     commands (jump / save / load / undo) and tracks the current statement.
+#
+# The agent only exports raw data; all story-graph logic lives in Mimir Core.
+#
+# Compatibility goal: Ren'Py 7 (Python 2.7) and Ren'Py 8 (Python 3).
+# Keep this file free of f-strings, type hints and other py3-only syntax.
+
+from __future__ import print_function
+
+import gzip
+import io
+import json
+import os
+import random
+import re
+import sys
+import threading
+import time
+import traceback
+
+try:
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from socketserver import ThreadingMixIn
+    import queue as _queue
+    from urllib.parse import urlparse, parse_qs
+except ImportError:  # Python 2
+    from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer
+    from SocketServer import ThreadingMixIn
+    import Queue as _queue
+    from urlparse import urlparse, parse_qs
+
+import renpy
+
+R = renpy.exports
+
+AGENT_VERSION = "0.0.1"
+PROTOCOL = 1
+DEFAULT_PORT = 47800
+UNDO_SLOT = "_mimir-undo"
+
+try:
+    text_type = unicode  # noqa: F821  (py2)
+except NameError:
+    text_type = str
+
+string_types = (str, text_type)
+
+
+def _log(msg):
+    try:
+        sys.stderr.write("[mimir] %s\n" % (msg,))
+    except Exception:
+        pass
+
+
+# ----------------------------------------------------------------------
+# Statement ids
+# ----------------------------------------------------------------------
+# Ren'Py node names are a label string or a tuple (filename, version, serial).
+# They are exposed as strings; a reverse map turns an id back into a name.
+
+_id_to_name = {}
+
+
+def sid(name):
+    if name is None:
+        return None
+    if isinstance(name, tuple):
+        s = "|".join([text_type(x) for x in name])
+    else:
+        s = text_type(name)
+    _id_to_name[s] = name
+    return s
+
+
+def name_of(stmt_id):
+    return _id_to_name.get(stmt_id, stmt_id)
+
+
+def nid(node):
+    if node is None:
+        return None
+    return sid(node.name)
+
+
+# ----------------------------------------------------------------------
+# Export
+# ----------------------------------------------------------------------
+
+def _is_engine_file(fn):
+    fn = (fn or "").replace("\\", "/")
+    return fn.startswith("renpy/") or "/renpy/common/" in fn or fn.startswith("common/")
+
+
+def _block_first(block):
+    if block:
+        return nid(block[0])
+    return None
+
+
+def _imspec(imspec):
+    if not imspec:
+        return None
+    name = imspec[0]
+    rv = {"name": " ".join(name) if isinstance(name, (tuple, list)) else text_type(name)}
+    if len(imspec) > 1 and imspec[1]:
+        rv["expr"] = text_type(imspec[1])
+    return rv
+
+
+def _export_node(node):
+    ast = renpy.ast
+    d = {
+        "t": type(node).__name__,
+        "f": getattr(node, "filename", None),
+        "l": getattr(node, "linenumber", None),
+        "n": nid(getattr(node, "next", None)),
+    }
+
+    if isinstance(node, ast.Say):
+        d["who"] = node.who
+        d["what"] = node.what
+        ident = getattr(node, "identifier", None)
+        if ident:
+            d["tlid"] = ident
+    elif isinstance(node, ast.Menu):
+        items = []
+        for item in node.items:
+            text, cond, block = item[0], item[1], item[2]
+            items.append({
+                "text": text,
+                "cond": cond if cond != "True" else None,
+                "b": _block_first(block) if block is not None else None,
+                "caption": block is None,
+            })
+        d["items"] = items
+        if getattr(node, "set", None):
+            d["set"] = node.set
+    elif isinstance(node, ast.If):
+        d["entries"] = [{"cond": c, "b": _block_first(b)} for (c, b) in node.entries]
+    elif isinstance(node, ast.While):
+        d["cond"] = node.condition
+        d["b"] = _block_first(node.block)
+    elif isinstance(node, ast.Jump):
+        d["target"] = node.target
+        d["expr"] = bool(getattr(node, "expression", False))
+    elif isinstance(node, ast.Call):
+        d["target"] = node.label
+        d["expr"] = bool(getattr(node, "expression", False))
+    elif isinstance(node, ast.Scene):
+        d["img"] = _imspec(node.imspec)
+        d["layer"] = getattr(node, "layer", None)
+    elif isinstance(node, ast.Show):
+        d["img"] = _imspec(node.imspec)
+    elif isinstance(node, ast.Python):
+        try:
+            d["code"] = node.code.source[:2000]
+        except Exception:
+            pass
+    elif isinstance(node, ast.UserStatement):
+        d["line"] = node.line
+    return d
+
+
+def _collect_excluded(namemap):
+    """Nodes outside the story flow (init-time code, per-language translation
+    blocks), plus the `default` statements we want to keep as metadata."""
+    ast = renpy.ast
+    excluded = set()
+    defaults = []
+    Default = getattr(ast, "Default", None)
+
+    def add(n):
+        excluded.add(id(n))
+
+    for node in list(namemap.values()):
+        if Default is not None and isinstance(node, Default) and not _is_engine_file(node.filename):
+            defaults.append({
+                "store": getattr(node, "store", "store"),
+                "var": getattr(node, "varname", None),
+                "expr": getattr(getattr(node, "code", None), "source", None),
+            })
+        if id(node) in excluded:
+            continue
+        try:
+            init = node.get_init()
+        except Exception:
+            init = None
+        if init is not None:
+            node.get_children(add)
+        elif isinstance(node, ast.Translate) and node.language is not None:
+            node.get_children(add)
+    return excluded, defaults
+
+
+def _resolve_image(d, depth=0):
+    """Best-effort: find the file behind a displayable."""
+    if d is None or depth > 5:
+        return None
+    play = getattr(d, "_play", None)
+    if isinstance(play, string_types):
+        return {"kind": "movie", "file": play}
+    fn = getattr(d, "filename", None)
+    if isinstance(fn, string_types):
+        return {"kind": "image", "file": fn}
+    name = getattr(d, "name", None)
+    if isinstance(name, tuple) and type(d).__name__ == "ImageReference":
+        return _resolve_image(renpy.display.image.images.get(name), depth + 1)
+    try:
+        children = d.visit() or []
+    except Exception:
+        children = []
+    for c in children:
+        r = _resolve_image(c, depth + 1)
+        if r and r.get("file"):
+            if len(children) > 1:
+                r = dict(r, composite=True)
+            return r
+    return {"kind": "unknown", "type": type(d).__name__}
+
+
+_SCREEN_ACTION_RE = re.compile(r"""\b(Jump|Call|Start|Replay)\(\s*['"]([^'"]+)['"]""")
+
+
+def _screen_targets():
+    """Jump/Call/Start/Replay targets found in each screen's SL2 AST, by
+    scanning every string reachable from it (version-agnostic)."""
+    rv = {}
+    try:
+        screens = renpy.display.screen.screens
+    except Exception:
+        return rv
+    for key, scr in list(screens.items()):
+        name = key[0] if isinstance(key, tuple) else key
+        root = getattr(scr, "ast", None)
+        if root is None or text_type(name).startswith("_") or _is_engine_file(getattr(root, "filename", "") or ""):
+            continue
+        found = set()
+        visited = set()
+        stack = [root]
+        while stack and len(visited) < 50000:
+            o = stack.pop()
+            if id(o) in visited:
+                continue
+            visited.add(id(o))
+            if isinstance(o, string_types):
+                for m in _SCREEN_ACTION_RE.finditer(o):
+                    found.add((m.group(1), m.group(2)))
+            elif isinstance(o, (list, tuple)):
+                stack.extend(o)
+            elif isinstance(o, dict):
+                stack.extend(o.values())
+            elif hasattr(o, "__dict__") and type(o).__module__.startswith("renpy.sl2"):
+                stack.extend(o.__dict__.values())
+        if found:
+            lst = rv.setdefault(name, [])
+            for kind, target in sorted(found):
+                lst.append({"action": kind, "target": target})
+    return rv
+
+
+def build_export():
+    t0 = time.time()
+    namemap = renpy.game.script.namemap
+    excluded, defaults = _collect_excluded(namemap)
+
+    stmts = {}
+    labels = {}
+    for node in list(namemap.values()):
+        if id(node) in excluded or _is_engine_file(getattr(node, "filename", "")):
+            continue
+        s = nid(node)
+        if s is None:
+            continue
+        stmts[s] = _export_node(node)
+        if isinstance(node, renpy.ast.Label):
+            labels[text_type(node.name)] = s
+
+    images = {}
+    for key, disp in list(renpy.display.image.images.items()):
+        k = " ".join(key)
+        try:
+            images[k] = _resolve_image(disp)
+        except Exception as e:
+            images[k] = {"kind": "error", "error": text_type(e)}
+
+    screens = _screen_targets()
+    return {
+        "schema": 1,
+        "agent": AGENT_VERSION,
+        "game": {
+            "name": getattr(renpy.config, "name", None),
+            "version": getattr(renpy.config, "version", None),
+            "renpy": R.version(),
+            "python": sys.version.split()[0],
+            "gamedir": renpy.config.gamedir,
+            "savedir": getattr(renpy.config, "savedir", None),
+        },
+        "stats": {
+            "stmts": len(stmts),
+            "labels": len(labels),
+            "images": len(images),
+            "screens_with_jumps": len(screens),
+            "seconds": round(time.time() - t0, 3),
+        },
+        "labels": labels,
+        "stmts": stmts,
+        "images": images,
+        "screens": screens,
+        "defaults": defaults,
+    }
+
+
+_export_cache = {"gz": None, "stats": None}
+_export_lock = threading.Lock()
+
+
+def export_gz():
+    with _export_lock:
+        if _export_cache["gz"] is None:
+            data = build_export()
+            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            buf = io.BytesIO()
+            f = gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6)
+            try:
+                f.write(raw)
+            finally:
+                f.close()
+            _export_cache["gz"] = buf.getvalue()
+            stats = dict(data["stats"])
+            stats["raw_bytes"] = len(raw)
+            stats["gz_bytes"] = len(_export_cache["gz"])
+            _export_cache["stats"] = stats
+            _log("export built: %r" % (stats,))
+        return _export_cache["gz"]
+
+
+def seen_ids():
+    """Ids of exported statements the player has ever seen (any session)."""
+    seen = renpy.game.persistent._seen_ever
+    hash64 = getattr(getattr(renpy, "astsupport", None), "hash64", None)
+    rv = []
+    for s, name in list(_id_to_name.items()):
+        try:
+            if name in seen or (hash64 is not None and hash64(name) in seen):
+                rv.append(s)
+        except Exception:
+            pass
+    return rv
+
+
+# ----------------------------------------------------------------------
+# Events (SSE fan-out)
+# ----------------------------------------------------------------------
+
+_subscribers = []
+_sub_lock = threading.Lock()
+
+
+def publish(evt):
+    evt["ts"] = time.time()
+    with _sub_lock:
+        subs = list(_subscribers)
+    for q in subs:
+        try:
+            q.put_nowait(evt)
+        except Exception:
+            pass
+
+
+# ----------------------------------------------------------------------
+# Main-thread command execution (periodic callback)
+# ----------------------------------------------------------------------
+
+_commands = _queue.Queue()
+_state = {"pos": None, "level": None}
+
+
+def _in_game():
+    return not getattr(renpy.store, "main_menu", False)
+
+
+def _save(slot):
+    try:
+        R.take_screenshot()
+    except Exception:
+        pass
+    R.save(slot)
+
+
+def _run_command(cmd):
+    op = cmd.get("op")
+    level = R.context_nesting_level()
+
+    if op == "save":
+        if not _in_game():
+            raise Exception("not in game (main menu)")
+        _save(cmd["slot"])
+        return
+
+    if op in ("load", "undo"):
+        slot = UNDO_SLOT if op == "undo" else cmd["slot"]
+        if not R.can_load(slot):
+            raise Exception("no such slot: %s" % slot)
+        publish({"evt": "loading", "slot": slot})
+        R.load(slot)  # does not return on success
+        raise Exception("load refused (save token check?)")
+
+    if op == "jump":
+        target = name_of(cmd["target"])
+        if not R.has_label(target):
+            raise Exception("unknown target: %r" % (cmd["target"],))
+        if level > 1:
+            raise Exception("close menus first (context nesting level %d)" % level)
+
+        if _in_game() and cmd.get("undo", True):
+            _save(UNDO_SLOT)
+
+        publish({"evt": "jumping", "target": cmd["target"], "level": level})
+        if level == 0:
+            # Start fresh at the target: forget the call stack we were in.
+            R.set_return_stack([])
+            R.jump(target)
+        else:
+            # Main menu / game menu: leave the menu context, like Start().
+            R.jump_out_of_context(target)
+        return
+
+    raise Exception("unknown op: %r" % (op,))
+
+
+def _track_position():
+    try:
+        cur = renpy.game.contexts[0].current
+    except Exception:
+        return
+    level = len(renpy.game.contexts) - 1
+    if cur == _state["pos"] and level == _state["level"]:
+        return
+    _state["pos"] = cur
+    _state["level"] = level
+    node = renpy.game.script.namemap.get(cur) if cur is not None else None
+    publish({
+        "evt": "pos",
+        "stmt": sid(cur),
+        "file": getattr(node, "filename", None),
+        "line": getattr(node, "linenumber", None),
+        "type": type(node).__name__ if node is not None else None,
+        "level": level,
+        "main_menu": not _in_game(),
+    })
+
+
+def _control_flow():
+    g = renpy.game
+    return tuple(getattr(g, n) for n in ("JumpException", "JumpOutException", "CallException") if hasattr(g, n))
+
+
+def periodic():
+    # Commands first. Control-flow exceptions (jump / load) must propagate out
+    # of the interaction, exactly like a screen action's would. Restart
+    # exceptions derive from BaseException and pass through untouched.
+    try:
+        cmd = _commands.get_nowait()
+    except _queue.Empty:
+        cmd = None
+    if cmd is not None:
+        try:
+            _run_command(cmd)
+            publish({"evt": "done", "id": cmd.get("id"), "op": cmd.get("op")})
+        except _control_flow():
+            raise
+        except Exception as e:
+            publish({"evt": "error", "id": cmd.get("id"), "op": cmd.get("op"), "error": text_type(e)})
+            _log("command failed: %s" % traceback.format_exc())
+
+    _track_position()
+
+
+# ----------------------------------------------------------------------
+# HTTP server (background thread). Only read-only work happens here; any
+# state change goes through _commands and runs on the main thread.
+# ----------------------------------------------------------------------
+
+TOKEN = "%032x" % random.SystemRandom().getrandbits(128)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MimirAgent/" + AGENT_VERSION
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        elif isinstance(body, text_type):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self):
+        if self.headers.get("X-Mimir-Token") == TOKEN:
+            return True
+        q = parse_qs(urlparse(self.path).query)
+        return q.get("token", [None])[0] == TOKEN
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if not n:
+            return {}
+        return json.loads(self.rfile.read(n).decode("utf-8"))
+
+    def do_GET(self):
+        if not self._authorized():
+            return self._send(401, {"error": "bad token"})
+        url = urlparse(self.path)
+        q = parse_qs(url.query)
+        try:
+            if url.path == "/hello":
+                return self._send(200, {
+                    "agent": AGENT_VERSION, "protocol": PROTOCOL,
+                    "renpy": R.version(), "python": sys.version.split()[0],
+                    "game": getattr(renpy.config, "name", None),
+                    "pos": sid(_state["pos"]), "level": _state["level"],
+                })
+            if url.path == "/export":
+                return self._send(200, export_gz(), "application/json", {"Content-Encoding": "gzip"})
+            if url.path == "/export/stats":
+                export_gz()
+                return self._send(200, _export_cache["stats"])
+            if url.path == "/seen":
+                export_gz()  # registers all ids
+                return self._send(200, seen_ids())
+            if url.path == "/file":
+                p = q.get("p", [None])[0]
+                if not p:
+                    return self._send(400, {"error": "missing p"})
+                f = R.file(p)
+                try:
+                    data = f.read()
+                finally:
+                    f.close()
+                return self._send(200, data, "application/octet-stream")
+            if url.path == "/events":
+                return self._events()
+            return self._send(404, {"error": "not found"})
+        except Exception as e:
+            _log(traceback.format_exc())
+            return self._send(500, {"error": text_type(e)})
+
+    def do_POST(self):
+        if not self._authorized():
+            return self._send(401, {"error": "bad token"})
+        op = urlparse(self.path).path.strip("/")
+        if op not in ("jump", "save", "load", "undo"):
+            return self._send(404, {"error": "not found"})
+        try:
+            body = self._body()
+        except Exception as e:
+            return self._send(400, {"error": text_type(e)})
+        body["op"] = op
+        body["id"] = "%d" % (time.time() * 1000)
+        _commands.put(body)
+        return self._send(202, {"queued": body["id"]})
+
+    def _events(self):
+        q = _queue.Queue(maxsize=1000)
+        with _sub_lock:
+            _subscribers.append(q)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            first = {"evt": "pos", "stmt": sid(_state["pos"]), "level": _state["level"], "initial": True}
+            self.wfile.write(("data: %s\n\n" % json.dumps(first)).encode("utf-8"))
+            self.wfile.flush()
+            while True:
+                try:
+                    line = "data: %s\n\n" % json.dumps(q.get(timeout=15), ensure_ascii=False)
+                except _queue.Empty:
+                    line = ": keepalive\n\n"
+                self.wfile.write(line.encode("utf-8"))
+                self.wfile.flush()
+        except Exception:
+            pass
+        finally:
+            with _sub_lock:
+                if q in _subscribers:
+                    _subscribers.remove(q)
+
+
+class Server(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+
+def _start_server():
+    # Survive Shift+R reloads: shut down a server left by a previous init.
+    old = sys.modules.get("_mimir_agent_server")
+    if old is not None:
+        try:
+            old.shutdown()
+            old.server_close()
+        except Exception:
+            pass
+
+    srv = None
+    for port in [DEFAULT_PORT + i for i in range(10)] + [0]:
+        try:
+            srv = Server(("127.0.0.1", port), Handler)
+            break
+        except Exception:
+            continue
+    if srv is None:
+        _log("could not bind any port")
+        return
+
+    sys.modules["_mimir_agent_server"] = srv
+    t = threading.Thread(target=srv.serve_forever, name="mimir-agent")
+    t.daemon = True
+    t.start()
+
+    info = {"port": srv.server_address[1], "token": TOKEN, "pid": os.getpid(),
+            "agent": AGENT_VERSION, "protocol": PROTOCOL}
+    try:
+        with open(os.path.join(renpy.config.gamedir, "mimir_agent.json"), "w") as f:
+            json.dump(info, f)
+    except Exception:
+        _log("could not write mimir_agent.json: %s" % traceback.format_exc())
+    _log("listening on 127.0.0.1:%d" % info["port"])
+
+
+def start():
+    cbs = renpy.config.periodic_callbacks
+    for cb in list(cbs):
+        if getattr(cb, "__module__", None) == __name__ and getattr(cb, "__name__", None) == "periodic":
+            cbs.remove(cb)
+    cbs.append(periodic)
+    _start_server()
