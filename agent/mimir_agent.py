@@ -40,7 +40,7 @@ import renpy
 
 R = renpy.exports
 
-AGENT_VERSION = "0.0.1"
+AGENT_VERSION = "0.1.0"  # bump when the export changes: Core re-exports
 PROTOCOL = 1
 DEFAULT_PORT = 47800
 UNDO_SLOT = "_mimir-undo"
@@ -176,6 +176,22 @@ def _export_node(node):
     return d
 
 
+def _is_init(node):
+    """Does this statement run at init time (outside the story flow)?"""
+    if isinstance(node, renpy.ast.UserStatement):
+        # get_init() returns a value for every user statement (play, pause,
+        # call screen, ...) in some Ren'Py versions; only statements
+        # registered with init=True really run at init.
+        try:
+            return bool(renpy.statements.get("init", node.parsed))
+        except Exception:
+            return False
+    try:
+        return node.get_init() is not None
+    except Exception:
+        return False
+
+
 def _collect_excluded(namemap):
     """Nodes outside the story flow (init-time code, per-language translation
     blocks), plus the `default` statements we want to keep as metadata."""
@@ -196,11 +212,7 @@ def _collect_excluded(namemap):
             })
         if id(node) in excluded:
             continue
-        try:
-            init = node.get_init()
-        except Exception:
-            init = None
-        if init is not None:
+        if _is_init(node):
             node.get_children(add)
         elif isinstance(node, ast.Translate) and node.language is not None:
             node.get_children(add)

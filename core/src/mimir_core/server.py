@@ -150,7 +150,9 @@ class GameSession:
 
     async def _sync(self, c: httpx.AsyncClient) -> None:
         p = self.project
-        if p.graph is None or not await asyncio.to_thread(p.has_current_export):
+        agent = (await c.get("/hello", timeout=5)).json().get("agent")
+        stale = p.graph is None or (p.export or {}).get("agent") != agent  # a newer agent exports more
+        if stale or not await asyncio.to_thread(p.has_current_export):
             self.status = "exporting"
             await self.broadcast(self.status_msg())
             r = await c.get("/export", timeout=600)
