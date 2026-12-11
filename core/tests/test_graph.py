@@ -26,7 +26,7 @@ def menu(items, n=None):
 
 
 def export(stmts, labels):
-    return {"schema": 1, "stmts": stmts, "labels": {l: l for l in labels}, "images": {}}
+    return {"schema": 1, "stmts": stmts, "labels": {name: name for name in labels}, "images": {}}
 
 
 def build(stmts, labels):

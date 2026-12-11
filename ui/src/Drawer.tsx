@@ -51,7 +51,7 @@ export function Drawer() {
   const snapshots = useStore((s) => s.snapshots);
   const select = useStore((s) => s.select);
   const focus = useStore((s) => s.focus);
-  const notify = useStore((s) => s.notify);
+  const jumpTo = useStore((s) => s.jumpTo);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -71,14 +71,7 @@ export function Drawer() {
   if (!node) return null;
   const hasSnapshot = snapshots.has(selected);
 
-  const jump = async (mode: "auto" | "direct") => {
-    try {
-      const r = await api.jump(selected, mode);
-      notify(r.via === "snapshot" ? "已读取快照跳转" : "已直接跳转（状态可能不一致）");
-    } catch (e) {
-      notify(`跳转失败：${(e as Error).message}`, "error");
-    }
-  };
+  const jump = (mode: "auto" | "direct") => void jumpTo(selected, mode);
 
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
   const choices = (detail?.beats ?? []).filter(
@@ -190,7 +183,7 @@ export function Drawer() {
           </section>
         )}
 
-        <section className="muted small">labels: {node.labels.join(", ") || "（无，选项分支段）"}</section>
+        <section className="muted small">labels: {node.labels.join(", ")}</section>
       </div>
     </aside>
   );

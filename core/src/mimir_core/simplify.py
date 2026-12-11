@@ -1,7 +1,7 @@
 """Node-level simplification passes on a StoryGraph.
 
-Only *flow* edges (jump / seq / choice / condition / call / dynamic) shape the
-structure; `ref` and `shared` edges are carried along as annotations.
+Only flow edges (graph.FLOW_KINDS) shape the structure; annotation edges
+(`shared`, `ref`) are carried along.
 
   1. eliminate routers  - labels with no dialogue and no visuals that only
                           dispatch (if-chains, `_end` labels); edges pass through
@@ -14,14 +14,13 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .graph import Node, StoryGraph
+from .graph import FLOW_KINDS, Node, StoryGraph
 
-ANNOTATION_KINDS = {"ref", "shared"}
 ROUTER_MAX_FANOUT = 16
 
 
 def _flow(n: Node) -> list[dict[str, Any]]:
-    return [e for e in n.out if e["to"] and e["kind"] not in ANNOTATION_KINDS]
+    return [e for e in n.out if e["to"] and e["kind"] in FLOW_KINDS]
 
 
 def _preds(nodes: dict[str, Node]) -> dict[str, list[str]]:
@@ -36,25 +35,6 @@ def _join_text(a: str | None, b: str | None) -> str | None:
     if a and b:
         return f"{a} → {b}"
     return a or b
-
-
-def _retarget(nodes: dict[str, Node], old: str, new: str) -> None:
-    for n in nodes.values():
-        seen: set[str | None] = set()
-        out = []
-        for e in n.out:
-            if e["to"] == old:
-                e = dict(e, to=new)
-            if e["to"] == n.key and e["kind"] in ANNOTATION_KINDS:
-                continue
-            ident = (e["to"], e["kind"] in ANNOTATION_KINDS)
-            if ident in seen and e["to"] is not None:
-                continue
-            seen.add(ident)
-            out.append(e)
-        n.out = out
-
-
 
 
 def eliminate_routers(g: StoryGraph) -> int:
@@ -90,7 +70,7 @@ def eliminate_routers(g: StoryGraph) -> int:
                 pn.out = new_out
             # Annotation edges of the router move to its (first) predecessor.
             pn = nodes[ps[0]]
-            pn.out += [e for e in n.out if e["kind"] in ANNOTATION_KINDS and e["to"] != pn.key]
+            pn.out += [e for e in n.out if e["kind"] not in FLOW_KINDS and e["to"] != pn.key]
             # Statements of a removed router belong to its only predecessor; with
             # several, they are left unmapped (the live view keeps the last node).
             for sid, owner in list(g.stmt_to_node.items()):
@@ -104,12 +84,6 @@ def eliminate_routers(g: StoryGraph) -> int:
             changed = True
             preds = _preds(nodes)
     return removed
-
-
-
-
-
-
 
 
 def prune_empty_roots(g: StoryGraph) -> int:

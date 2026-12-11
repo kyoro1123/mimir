@@ -46,8 +46,7 @@ class Project:
             raise ValueError(f"not a Ren'Py game (no game/ folder): {self.root}")
         gid = hashlib.sha1(str(self.root).lower().encode()).hexdigest()[:12]
         self.dir = data_root() / "games" / f"{self.root.name[:40]}-{gid}"
-        self.thumbs = self.dir / "thumbs"
-        self.thumbs.mkdir(parents=True, exist_ok=True)
+        self.thumbs = self.dir / "thumbs"  # created on first use
         self.meta_path = self.dir / "meta.json"
         self.export_path = self.dir / "export.json.gz"
         self.meta: dict[str, Any] = self._load_meta()
@@ -57,16 +56,14 @@ class Project:
     # ------------------------------------------------------------ meta
 
     def _load_meta(self) -> dict[str, Any]:
-        if self.meta_path.exists():
-            meta = json.loads(self.meta_path.read_text("utf-8"))
-        else:
-            meta = {}
+        meta = json.loads(self.meta_path.read_text("utf-8")) if self.meta_path.exists() else {}
         meta.setdefault("fingerprint", None)
         meta.setdefault("snapshots", [])
         meta.setdefault("learned", [])  # [[from_key, to_key], ...]
         return meta
 
     def save_meta(self) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
         tmp = self.meta_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.meta, ensure_ascii=False, indent=1), "utf-8")
         tmp.replace(self.meta_path)
@@ -106,8 +103,14 @@ class Project:
             return None
 
     def launch_target(self) -> Path | None:
-        exes = [p for p in self.root.glob("*.exe") if "python" not in p.name.lower()]
-        return exes[0] if exes else None
+        """The game's launcher: Ren'Py ships `<name>.exe` next to `<name>.py`
+        (older builds add `<name>-32.exe`)."""
+        for py in sorted(self.root.glob("*.py")):
+            exe = py.with_suffix(".exe")
+            if exe.is_file():
+                return exe
+        exes = sorted(p for p in self.root.glob("*.exe") if "python" not in p.name.lower())
+        return min(exes, key=lambda p: (p.stem.endswith("-32"), len(p.name)), default=None)
 
     # ------------------------------------------------------------ export / graph
 
@@ -135,6 +138,7 @@ class Project:
 
     def store_export(self, gz_bytes: bytes) -> None:
         self.export = loads_export(gz_bytes)
+        self.dir.mkdir(parents=True, exist_ok=True)
         self.export_path.write_bytes(gz_bytes)
         fp = self.fingerprint()
         if self.meta.get("fingerprint") != fp:

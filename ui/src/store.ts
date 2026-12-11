@@ -25,6 +25,8 @@ type State = {
   toast: { text: string; level: "error" | "info"; id: number } | null;
 
   load: () => Promise<void>;
+  /** Jump the game to a node; reports the outcome as a toast. */
+  jumpTo: (key: string, mode?: "auto" | "direct") => Promise<void>;
   loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
@@ -35,6 +37,10 @@ type State = {
 };
 
 const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
+
+// Each load() supersedes earlier ones: layout is async, and a slow load of the
+// previous game must not overwrite the one just opened.
+let loadGeneration = 0;
 
 export const useStore = create<State>((set, get) => ({
   loading: true,
@@ -54,7 +60,9 @@ export const useStore = create<State>((set, get) => ({
   toast: null,
 
   load: async () => {
+    const gen = ++loadGeneration;
     const g: GraphResponse = await api.graph();
+    if (gen !== loadGeneration) return;
     const status: Status = {
       game: g.game,
       connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, tainted: g.tainted,
@@ -68,6 +76,7 @@ export const useStore = create<State>((set, get) => ({
     const nodes: Record<string, StoryNode> = {};
     for (const n of g.nodes) nodes[n.key] = n;
     const { positions, groups } = await layoutGraph(g.nodes, g.groups);
+    if (gen !== loadGeneration) return;
     set({
       loading: false,
       build: g.build,
@@ -78,6 +87,15 @@ export const useStore = create<State>((set, get) => ({
       snapshots: new Set(g.snapshots),
       status,
     });
+  },
+
+  jumpTo: async (key, mode = "auto") => {
+    try {
+      const r = await api.jump(key, mode);
+      get().notify(r.via === "snapshot" ? "已读取快照跳转" : "已直接跳转（状态可能不一致）");
+    } catch (e) {
+      get().notify(`跳转失败：${(e as Error).message}`, "error");
+    }
   },
 
   loadLibrary: async () => {
@@ -119,8 +137,9 @@ export const useStore = create<State>((set, get) => ({
         void get().load();
         break;
       case "game":
-        // Another game was opened (or the open one removed): start over.
-        set({ loading: true, selected: null, follow: true });
+        // Another game was opened (or the open one removed): drop the old graph,
+        // so the canvas remounts and fits the new one.
+        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, follow: true });
         void get().load();
         void get().loadLibrary();
         break;

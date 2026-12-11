@@ -16,6 +16,11 @@ The weight of names adapts to how informative this game's names are: when
 almost no label has a lexical neighbour, flow decides. Groups come from
 average-linkage agglomerative clustering with a similarity threshold and a
 size cap; a group is titled by its members' common name prefix.
+
+Only candidate pairs are scored (blocking, as in record linkage): labels that
+share a distinctive name token, are within two flow steps, or are local labels
+of one parent. Any other pair scores at most the file hint, below the
+threshold, so the matrix stays sparse and large games stay fast.
 """
 
 from __future__ import annotations
@@ -26,13 +31,13 @@ import re
 from collections import Counter, defaultdict
 from itertools import combinations
 
-from .graph import StoryGraph
+from .graph import FLOW_KINDS, StoryGraph
 
 THRESHOLD = 0.3  # minimum average similarity to merge two clusters
 MAX_GROUP = 16  # labels per group: a scene, not a chapter
 W_FILE = 0.1
 LEXICAL_NEIGHBOUR = 0.5  # a label "has a name neighbour" above this similarity
-FLOW_KINDS = {"seq", "jump", "choice", "condition", "call", "dynamic", "shared"}
+BLOCK_DF = 64  # tokens on more labels than this (v02, day, ...) do not make pairs
 
 RE_SPLIT = re.compile(r"[._\W]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z]{2})(?=\d)|(?<=\d)(?=[A-Za-z]{2})")
 
@@ -44,6 +49,7 @@ def tokens(label: str) -> list[str]:
 class _Similarity:
     def __init__(self, g: StoryGraph):
         self.keys = list(g.nodes)
+        self.index = {k: i for i, k in enumerate(self.keys)}
         self.tok = {k: tokens(k) for k in self.keys}
         df = Counter(t for k in self.keys for t in set(self.tok[k]))
         n = len(self.keys)
@@ -52,7 +58,7 @@ class _Similarity:
         self.nbr: dict[str, set[str]] = defaultdict(set)
         for k, node in g.nodes.items():
             for e in node.out:
-                if e["to"] in g.nodes and e["to"] != k and e["kind"] in FLOW_KINDS:
+                if e["to"] in g.nodes and e["to"] != k and (e["kind"] in FLOW_KINDS or e["kind"] == "shared"):
                     self.nbr[k].add(e["to"])
                     self.nbr[e["to"]].add(k)
 
@@ -83,8 +89,26 @@ class _Similarity:
         pa, pb = a.split(".", 1)[0], b.split(".", 1)[0]
         return pa == pb and ("." in a or "." in b)
 
+    def candidates(self) -> set[tuple[str, str]]:
+        blocks: dict[str, list[str]] = defaultdict(list)
+        for k in self.keys:
+            for t in set(self.tok[k]):
+                blocks["t:" + t].append(k)
+            if "." in k:
+                blocks["p:" + k.split(".", 1)[0]].append(k)
+        for k in self.keys:
+            if "p:" + k in blocks:
+                blocks["p:" + k].append(k)  # the parent of local labels
+        pairs: set[tuple[str, str]] = set()
+        for b, ks in blocks.items():
+            if b.startswith("p:") or len(ks) <= BLOCK_DF:
+                pairs.update(combinations(ks, 2))
+        for k in self.keys:  # closed neighbourhoods: linked, or sharing a neighbour
+            pairs.update(combinations(self.nbr[k] | {k}, 2))
+        return {(a, b) if self.index[a] < self.index[b] else (b, a) for a, b in pairs if a != b}
+
     def matrix(self) -> dict[tuple[str, str], float]:
-        lex = {(a, b): self.lexical(a, b) for a, b in combinations(self.keys, 2)}
+        lex = {(a, b): self.lexical(a, b) for a, b in self.candidates()}
         # How much do names say in this game? Share of labels with a lexical neighbour.
         best: dict[str, float] = defaultdict(float)
         for (a, b), s in lex.items():
@@ -141,7 +165,7 @@ def _agglomerate(keys: list[str], sim: dict[tuple[str, str], float]) -> list[lis
 def _title(g: StoryGraph, keys: list[str]) -> str:
     """Common name prefix of the members ("v02 range"), else the main label."""
     prefix = []
-    for column in zip(*(tokens(k) for k in keys)):
+    for column in zip(*(tokens(k) for k in keys), strict=False):
         if len(set(column)) != 1:
             break
         prefix.append(column[0])

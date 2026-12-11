@@ -22,7 +22,6 @@ import os
 import shutil
 import sys
 import time
-import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -185,9 +184,10 @@ def cmd_find(path, text):
 
 def cmd_events(root, seconds=60):
     info = agent_info(root)
-    url = "http://127.0.0.1:%d/events?token=%s" % (info["port"], urllib.parse.quote(info["token"]))
+    req = urllib.request.Request("http://127.0.0.1:%d/events" % info["port"])
+    req.add_header("X-Mimir-Token", info["token"])
     end = time.time() + float(seconds)
-    with urllib.request.urlopen(url, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=30) as r:
         for line in r:
             line = line.decode("utf-8").strip()
             if line.startswith("data: "):

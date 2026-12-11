@@ -14,13 +14,14 @@ import json
 import subprocess
 import time
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -32,6 +33,33 @@ SNAPSHOT_AT = {"Say", "TranslateSay", "Menu"}  # first interactive statement in 
 JUMP_SETTLE = 1.5  # seconds after a jump during which transitions are not "natural"
 
 Broadcast = Callable[[dict[str, Any]], Awaitable[None]]
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _is_local(netloc: str) -> bool:
+    return urlsplit("//" + netloc).hostname in LOCAL_HOSTS
+
+
+class LocalOnly:
+    """Serve only this machine's own pages. Binding to 127.0.0.1 is not enough:
+    any web page could otherwise call the API through the browser (cross-site
+    requests, DNS rebinding) and, say, add a folder and launch its exe."""
+
+    def __init__(self, app: Any):
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] in ("http", "websocket"):
+            headers = dict(scope["headers"])
+            host = headers.get(b"host", b"").decode("latin-1")
+            origin = headers.get(b"origin", b"").decode("latin-1")
+            if not _is_local(host) or (origin and not _is_local(urlsplit(origin).netloc)):
+                if scope["type"] == "http":
+                    await PlainTextResponse("forbidden: not a local request", 403)(scope, receive, send)
+                else:
+                    await send({"type": "websocket.close", "code": 1008})
+                return
+        await self.app(scope, receive, send)
 
 
 class GameSession:
@@ -64,10 +92,8 @@ class GameSession:
     async def stop(self) -> None:
         if self.task:
             self.task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self.task
-            except asyncio.CancelledError:
-                pass
 
     def game_info(self) -> dict[str, Any]:
         return {"root": str(self.project.root), "name": self.project.name}
@@ -223,6 +249,7 @@ class GameSession:
                 if r.status_code != 200:
                     raise HTTPException(404, "file not found in game")
             data = await asyncio.to_thread(make_thumb, r.content, w)
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
         return Response(data, media_type="image/webp", headers={"Cache-Control": "max-age=86400"})
 
@@ -254,6 +281,7 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
     clients: set[WebSocket] = set()
     state: dict[str, GameSession | None] = {"session": None}
     switching = asyncio.Lock()
+    picking = asyncio.Lock()
 
     async def broadcast(msg: dict[str, Any]) -> None:
         for ws in list(clients):
@@ -281,17 +309,23 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             if old is not None and str(old.project.root) == root:
                 return old
             try:
-                project = await asyncio.to_thread(Project, root)
+                project = Project(root)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from e
             if old is not None:
                 await old.stop()
+                state["session"] = None
             new = GameSession(project, broadcast)
-            state["session"] = new
-            await new.start()
-            library.opened(root, project.name)
-            await broadcast({"type": "game"})
-            await broadcast(new.status_msg())
+            try:
+                await new.start()
+                state["session"] = new
+                library.opened(root, project.name)
+            except Exception as e:  # unreadable cache, read-only game folder, ...
+                await new.stop()
+                raise HTTPException(500, f"无法打开游戏：{e}") from e
+            finally:
+                await broadcast({"type": "game"})
+                await broadcast(status_msg())
             return new
 
     @asynccontextmanager
@@ -344,11 +378,8 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
                 await s.stop()
                 state["session"] = None
             if uninstall:
-                try:
-                    project = Project(root)
-                    removed = [p.name for p in project.uninstall_agent()]
-                except ValueError:
-                    pass  # folder gone: nothing to clean
+                with suppress(ValueError):  # folder gone: nothing to clean
+                    removed = [p.name for p in Project(root).uninstall_agent()]
             library.remove(root)
         await broadcast({"type": "game"})
         await broadcast(status_msg())
@@ -356,7 +387,10 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
 
     @app.post("/api/pick-folder")
     async def pick() -> dict[str, Any]:
-        return {"path": await asyncio.to_thread(pick_folder)}
+        if picking.locked():
+            raise HTTPException(409, "文件夹选择框已经打开了")
+        async with picking:
+            return {"path": await asyncio.to_thread(pick_folder)}
 
     # ------------------------------------------------------------ story
 
@@ -427,4 +461,5 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
     if ui_dist is not None and ui_dist.is_dir():
         app.mount("/", StaticFiles(directory=str(ui_dist), html=True), name="ui")
 
+    app.add_middleware(LocalOnly)
     return app

@@ -8,7 +8,7 @@ import {
   type Edge,
   type NodeMouseHandler,
 } from "@xyflow/react";
-import { api, type OutEdge, type StoryNode } from "./api";
+import type { OutEdge, StoryNode } from "./api";
 import { NODE_H, NODE_W } from "./layout";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { SceneFrame, type FrameNode } from "./SceneFrame";
@@ -84,7 +84,7 @@ export function Flow() {
   const focusKey = useStore((s) => s.focusKey);
   const select = useStore((s) => s.select);
   const setFollow = useStore((s) => s.setFollow);
-  const notify = useStore((s) => s.notify);
+  const jumpTo = useStore((s) => s.jumpTo);
   const rf = useReactFlow();
 
   const dist = useMemo(() => hops(nodes, current, NEAR_HOPS + 1), [nodes, current]);
@@ -187,16 +187,10 @@ export function Flow() {
     [select],
   );
   const onNodeDoubleClick: NodeMouseHandler<CardNode | FrameNode> = useCallback(
-    async (_, n) => {
-      if (n.type !== "card") return;
-      try {
-        const r = await api.jump(n.id);
-        notify(r.via === "snapshot" ? "已读取快照跳转" : "已直接跳转（状态可能不一致）");
-      } catch (e) {
-        notify(`跳转失败：${(e as Error).message}`, "error");
-      }
+    (_, n) => {
+      if (n.type === "card") void jumpTo(n.id);
     },
-    [notify],
+    [jumpTo],
   );
 
   if (!positions) return null;

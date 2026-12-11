@@ -9,7 +9,10 @@ Pipeline:
      super-statement shown inside the node. Otherwise it is *structural*.
   3. One node per story label: a node owns what its label reaches before the
      next story label. Edges leaving a node carry the in-node choice or
-     condition that leads to them. Nodes are grouped by source file (scene).
+     condition that leads to them.
+
+Later passes: simplify.py (routers, empty roots), impact.py (choices that
+matter later), groups.py (scene groups).
 """
 
 from __future__ import annotations
@@ -21,6 +24,9 @@ from typing import Any
 
 from .export import Export
 
+# Edge kinds that are story flow; "shared" (a scene called from several places)
+# and "ref" (a label named in code) are annotations on top of it.
+FLOW_KINDS = frozenset({"seq", "jump", "choice", "condition", "call", "dynamic"})
 # Statement types whose branches make a decision.
 DECISION_TYPES = {"Menu", "If", "While"}
 SAY_TYPES = {"Say", "TranslateSay"}
@@ -49,8 +55,10 @@ def pretty_title(label: str) -> str:
 
 @dataclass(slots=True)
 class Edge:
+    """A statement-level edge while building; nodes carry plain dicts."""
+
     to: str
-    kind: str  # seq | jump | choice | condition | call | dynamic
+    kind: str  # one of FLOW_KINDS
     text: str | None = None
     cond: str | None = None
 
@@ -67,7 +75,7 @@ class Node:
     out: list[dict[str, Any]] = field(default_factory=list)
     root: str | None = None  # "start" | "orphan" | "shared" | None
     lines: int = 0
-    loop: bool = False  # a collapsed loop (ask-loop, scene loop, small hub)
+    loop: bool = False  # flow comes back to this label (retry / hub loops)
     file: str | None = None  # source file of the label
     group: str | None = None  # scene group id (groups.py)
     choices: int = 0  # in-node (flavor) menus
@@ -77,8 +85,8 @@ class Node:
         return {
             "key": self.key, "title": self.title, "labels": self.labels, "root": self.root,
             "lines": self.lines, "loop": self.loop, "choices": self.choices,
-            "key_choices": self.key_choices, "file": self.file, "group": self.group, "cover": self.cover, "media": self.media,
-            "out": self.out,
+            "key_choices": self.key_choices, "file": self.file, "group": self.group,
+            "cover": self.cover, "media": self.media, "out": self.out,
         }
 
 
@@ -168,7 +176,7 @@ class _Builder:
                 if callee:
                     jumped_to.add(callee)
         # Fallthrough into a label also counts as a non-call entry.
-        for sid, s in stmts.items():
+        for s in stmts.values():
             n = s.get("n")
             if n and stmts.get(n, {}).get("t") == "Label" and s["t"] not in ("Jump", "Return"):
                 jumped_to.add(n)
@@ -231,7 +239,7 @@ class _Builder:
                 if s.get("b") and exists(s["b"]):
                     edges.append(Edge(s["b"], "condition", text=s.get("cond"), cond=s.get("cond")))
                 if n:
-                    edges.append(Edge(n, "condition", text="not (%s)" % s.get("cond"), cond=None))
+                    edges.append(Edge(n, "condition", text=f"not ({s.get('cond')})", cond=None))
             else:
                 if t == "Python":
                     code = s.get("code") or ""
@@ -398,9 +406,6 @@ class _Builder:
                     q.append(e.to)
         return region
 
-    def _lines(self, region: set[str]) -> int:
-        return sum(1 for s in region if self.stmts[s]["t"] in SAY_TYPES)
-
     def classify_decisions(self) -> None:
         """A decision is *flavor* iff every path of every branch reaches a common
         statement (the join) without passing through another story label.
@@ -458,9 +463,7 @@ class _Builder:
                 join, regions = cand, regs
                 break
 
-            branches = []
-            for e, region in zip(out, regions):
-                branches.append({"edge": e, "region": region})
+            branches = [{"edge": e, "region": r} for e, r in zip(out, regions, strict=True)]
 
             self.decisions[sid] = {
                 "equal": join is not None,
@@ -575,17 +578,12 @@ class _Builder:
             return None
         name = img["name"]
         r = self.images.get(name)
-        if r is None:
-            parts = name.split()
-            if parts:
-                tag, attrs = parts[0], set(parts[1:])
-                best = None
-                for k, v in self.images.items():
-                    kp = k.split()
-                    if kp and kp[0] == tag and attrs <= set(kp[1:]):
-                        if best is None or len(kp) < len(best[0]):
-                            best = (kp, v)
-                r = best[1] if best else None
+        if r is None and name.split():
+            # Ren'Py picks the image with this tag and the fewest extra attributes.
+            tag, *attrs = name.split()
+            matches = [k.split() for k in self.images]
+            matches = [kp for kp in matches if kp and kp[0] == tag and set(attrs) <= set(kp[1:])]
+            r = self.images[" ".join(min(matches, key=len))] if matches else None
         if not r or not r.get("file"):
             return None
         return {"name": name, "kind": r["kind"], "file": r["file"], "scene": st["t"] == "Scene"}

@@ -38,7 +38,6 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
 .brand { font-weight: 700; letter-spacing: 0.5px; }
-.game { color: var(--text); }
 .status { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
@@ -53,7 +52,7 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .empty { margin: auto; color: var(--muted); }
 
 /* ---------- game library ---------- */
-.game { display: flex; align-items: center; gap: 8px; }
+.game { display: flex; align-items: center; gap: 8px; color: var(--text); }
 .game-menu { position: relative; }
 .game-current { background: none; border-color: transparent; font-weight: 600; }
 .game-popover {

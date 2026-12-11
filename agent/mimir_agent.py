@@ -1,9 +1,10 @@
-# Mimir Agent (M0 validation build).
+# Mimir Agent: the in-game half of Mimir.
 #
 # Loaded by zz_mimir.rpy at `init 999`. It:
 #   * starts a localhost-only, token-protected HTTP server in a daemon thread;
 #   * registers a periodic callback (main thread, ~20 Hz) that executes queued
-#     commands (jump / save / load / undo) and tracks the current statement.
+#     commands (jump / save / load / undo) and tracks the current statement;
+#   * writes its port and token to game/mimir_agent.json for Mimir Core.
 #
 # The agent only exports raw data; all story-graph logic lives in Mimir Core.
 #
@@ -13,6 +14,7 @@
 from __future__ import print_function
 
 import gzip
+import hmac
 import io
 import json
 import os
@@ -517,10 +519,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authorized(self):
-        if self.headers.get("X-Mimir-Token") == TOKEN:
-            return True
-        q = parse_qs(urlparse(self.path).query)
-        return q.get("token", [None])[0] == TOKEN
+        # Header only: a token in the URL would end up in logs and histories.
+        try:
+            return hmac.compare_digest(str(self.headers.get("X-Mimir-Token") or ""), TOKEN)
+        except TypeError:  # non-ASCII header
+            return False
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -574,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()
+            if not isinstance(body, dict):
+                raise ValueError("body must be a JSON object")
         except Exception as e:
             return self._send(400, {"error": text_type(e)})
         body["op"] = op
