@@ -18,6 +18,8 @@ export type StoryNode = {
   loop: boolean;
   choices: number;
   key_choices: number;
+  /** Source file: labels of one file form a scene group. */
+  group: string | null;
   cover: Media | null;
   media: Media[];
   out: OutEdge[];

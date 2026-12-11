@@ -83,6 +83,18 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .card.compact.current { background: #4d3a12; }
 .handle { opacity: 0; pointer-events: none; }
 
+/* ---------- scene frames (one source file) ---------- */
+.scene-frame {
+  width: 100%; height: 100%; border-radius: 14px;
+  background: rgba(91, 141, 239, 0.05); border: 1px solid rgba(91, 141, 239, 0.22);
+  transition: opacity 0.25s, border-color 0.2s;
+}
+.scene-frame.active { border-color: rgba(245, 185, 66, 0.6); background: rgba(245, 185, 66, 0.05); }
+.scene-frame.dim { opacity: 0.35; }
+.scene-title { padding: 10px 14px; font-size: 14px; font-weight: 600; color: #9fb4e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scene-title.far { font-size: 64px; line-height: 1.1; color: #c8d6f5; }
+.react-flow__node-scene { pointer-events: none; }
+
 /* ---------- edges ---------- */
 .react-flow__edge-path { stroke: #4b5263; stroke-width: 1.6; }
 .e-choice .react-flow__edge-path { stroke: var(--choice); stroke-width: 2; }

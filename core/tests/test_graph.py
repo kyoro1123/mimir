@@ -35,16 +35,16 @@ def build(stmts, labels):
     return g
 
 
-def test_linear_labels_merge_into_one_node():
+def test_one_node_per_label():
     stmts = {
         "start": label("s1"), "s1": say("j1"), "j1": jump("b"),
         "b": label("s2"), "s2": say("j2"), "j2": jump("c"),
         "c": label("s3"), "s3": say("r"), "r": ret(),
     }
     g = build(stmts, ["start", "b", "c"])
-    assert len(g.nodes) == 1
-    assert g.nodes["start"].labels == ["start", "b", "c"]
-    assert g.nodes["start"].lines == 3
+    assert list(g.nodes) == ["start", "b", "c"]
+    assert [e["to"] for e in g.nodes["start"].out] == ["b"]
+    assert g.nodes["b"].lines == 1
 
 
 def test_flavor_menu_is_folded():
@@ -77,7 +77,8 @@ def test_structural_menu_splits():
 
 
 def test_branch_that_skips_content_but_reaches_same_label_is_flavor():
-    # Choice A adds a scene inline, choice B skips it; both then reach `next`.
+    # Choice A adds a scene inline, choice B skips it; both then reach `next`:
+    # the menu stays inside `start`, which simply continues to `next`.
     stmts = {
         "start": label("m"),
         "m": menu([("Watch", "w1"), ("Skip", "js")], n="jn"),
@@ -86,7 +87,9 @@ def test_branch_that_skips_content_but_reaches_same_label_is_flavor():
         "next": label("sn"), "sn": say("r"), "r": ret(),
     }
     g = build(stmts, ["start", "next"])
-    assert len(g.nodes) == 1
+    assert list(g.nodes) == ["start", "next"]
+    assert [b["type"] for b in g.nodes["start"].beats] == ["choice"]
+    assert g.nodes["start"].out == [{"to": "next", "kind": "seq", "text": None, "cond": None}]
 
 
 def test_statement_to_node_covers_folded_statements():
@@ -105,8 +108,8 @@ def iff(entries, n=None):
             "entries": [{"cond": c, "b": b} for c, b in entries]}
 
 
-def test_menu_whose_branches_rejoin_at_next_label_is_flavor():
-    # Short scenes in their own labels, all falling into `end`: one node.
+def test_menu_into_labels_is_structural_with_choice_text_on_edges():
+    # Each choice jumps to a scene label of its own: those are nodes.
     stmts = {
         "start": label("m"),
         "m": menu([("Amina", "ja"), ("Kim", "jk")]),
@@ -116,7 +119,8 @@ def test_menu_whose_branches_rejoin_at_next_label_is_flavor():
         "end": label("se"), "se": say("r"), "r": ret(),
     }
     g = build(stmts, ["start", "amina", "kim", "end"])
-    assert list(g.nodes) == ["start"]
+    assert set(g.nodes) == {"start", "amina", "kim", "end"}
+    assert {e["to"]: e["text"] for e in g.nodes["start"].out} == {"amina": "Amina", "kim": "Kim"}
 
 
 def test_retry_loop_back_to_menu_is_flavor():
@@ -131,7 +135,10 @@ def test_retry_loop_back_to_menu_is_flavor():
         "end": label("se"), "se": say("r"), "r": ret(),
     }
     g = build(stmts, ["start", "pick", "end"])
-    assert list(g.nodes) == ["start"]
+    assert list(g.nodes) == ["start", "pick", "end"]
+    pick = g.nodes["pick"]
+    assert [b["type"] for b in pick.beats] == ["choice"]
+    assert [e["to"] for e in pick.out] == ["end"]
 
 
 def test_ask_everything_loop_is_flavor():
@@ -145,6 +152,19 @@ def test_ask_everything_loop_is_flavor():
     g = build(stmts, ["start"])
     assert list(g.nodes) == ["start"]
     assert g.nodes["start"].lines == 3
+
+
+def test_exit_edges_carry_the_in_node_choice():
+    # A menu inside the label: one choice continues, one leaves for `secret`.
+    stmts = {
+        "start": label("m"),
+        "m": menu([("Stay", "s1"), ("Follow her", "f1")], n="after"),
+        "s1": say("after", "staying"), "f1": say("jf", "following"), "jf": jump("secret"),
+        "after": say("r"), "r": ret(),
+        "secret": label("ss"), "ss": say("rs"), "rs": ret(),
+    }
+    g = build(stmts, ["start", "secret"])
+    assert g.nodes["start"].out == [{"to": "secret", "kind": "choice", "text": "Follow her", "cond": None}]
 
 
 def test_long_label_routes_that_merge_later_stay_branches():

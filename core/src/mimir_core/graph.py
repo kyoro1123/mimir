@@ -3,11 +3,13 @@
 Pipeline:
   1. Statement CFG from the raw export (calls resolved: single-site callees are
      inlined, multi-site callees become "shared" subgraphs).
-  2. Classify every decision (Menu / If / While / python jump). A decision is
-     *structural* when its branches lead to different labels; otherwise it is
-     *flavor* and is folded, with everything inside it, into one super-statement.
-  3. On the folded graph, a statement starts a node iff its in-degree != 1 or its
-     single predecessor has out-degree != 1. Nodes are maximal chains.
+  2. Classify every decision (Menu / If / While). A decision is *flavor* when
+     every path of every branch rejoins (or loops back to it) without passing
+     another story label; it is folded, with its branches, into one
+     super-statement shown inside the node. Otherwise it is *structural*.
+  3. One node per story label: a node owns what its label reaches before the
+     next story label. Edges leaving a node carry the in-node choice or
+     condition that leads to them. Nodes are grouped by source file (scene).
 """
 
 from __future__ import annotations
@@ -22,13 +24,9 @@ from .export import Export
 # Statement types whose branches make a decision.
 DECISION_TYPES = {"Menu", "If", "While"}
 SAY_TYPES = {"Say", "TranslateSay"}
-# Convergence search depth (statements) and the size up to which branches that
-# cross labels before rejoining are still folded into one node.
+# Convergence search depth (statements) and join candidates tried per decision.
 JOIN_HORIZON = 400
-LABEL_FOLD_MAX_LINES = 80
 JOIN_CANDIDATES = 4
-# A linear run of labels becomes a new node at the next label once it has this many lines.
-NODE_SOFT_LINES = 100
 
 # Labels that are never part of the story graph.
 TECHNICAL_LABELS = {
@@ -70,6 +68,7 @@ class Node:
     root: str | None = None  # "start" | "orphan" | "shared" | None
     lines: int = 0
     loop: bool = False  # a collapsed loop (ask-loop, scene loop, small hub)
+    group: str | None = None  # source file of the label: the scene it belongs to
     choices: int = 0  # in-node (flavor) menus
     key_choices: int = 0  # ... whose effects are tested by a condition elsewhere
 
@@ -77,7 +76,7 @@ class Node:
         return {
             "key": self.key, "title": self.title, "labels": self.labels, "root": self.root,
             "lines": self.lines, "loop": self.loop, "choices": self.choices,
-            "key_choices": self.key_choices, "cover": self.cover, "media": self.media,
+            "key_choices": self.key_choices, "group": self.group, "cover": self.cover, "media": self.media,
             "out": self.out,
         }
 
@@ -117,6 +116,18 @@ class _Builder:
         self.dynamic_exits: set[str] = set()
         self.shared_refs: dict[str, list[str]] = defaultdict(list)  # call stmt -> callee label stmts
         self.string_refs: dict[str, list[str]] = defaultdict(list)  # python stmt -> label stmts named in it
+        self.label_name: dict[str, str] = {sid: name for name, sid in self.labels.items()}
+
+    def is_boundary(self, sid: str) -> bool:
+        """A story label: it starts a node. Technical labels and subroutines
+        called from a single place belong to whoever reaches them."""
+        name = self.label_name.get(sid)
+        return (
+            name is not None
+            and self.stmts[sid]["t"] == "Label"
+            and not is_technical_label(name)
+            and sid not in self.inline_callee
+        )
 
     # ------------------------------------------------------------------ 1. CFG
 
@@ -334,15 +345,14 @@ class _Builder:
 
     # --------------------------------------------------- 2. decisions
 
-    def _bounded_dist(self, start: str, origin: str) -> dict[str, int]:
-        """BFS distances from `start` (up to JOIN_HORIZON steps), not re-entering
-        the decision itself. Labels are crossed: whether a join behind a label
-        still counts as "the same scene" is decided by the region size."""
+    def _bounded_dist(self, start: str, stop: set[str]) -> dict[str, int]:
+        """BFS distances from `start` (up to JOIN_HORIZON steps), not going on
+        past `stop` (the decision, its lead-in and its home label)."""
         dist = {start: 0}
         q = deque([start])
         while q:
             s = q.popleft()
-            if s == origin or dist[s] >= JOIN_HORIZON:
+            if s in stop or dist[s] >= JOIN_HORIZON:
                 continue
             for e in self.succ.get(s, []):
                 if e.to not in dist:
@@ -389,27 +399,44 @@ class _Builder:
         return sum(1 for s in region if self.stmts[s]["t"] in SAY_TYPES)
 
     def classify_decisions(self) -> None:
-        """A decision is *flavor* iff all its branches converge on a common
-        statement (the join) - within the decision's own label, or across labels
-        when every branch stays short. Retry loops back to the decision count as
-        converging, since the decision itself is never re-entered."""
+        """A decision is *flavor* iff every path of every branch reaches a common
+        statement (the join) without passing through another story label.
+        Paths back to the decision (retry and ask-everything loops) count as
+        converging. Flavor decisions are shown inside their node."""
         self.decisions: dict[str, dict[str, Any]] = {}
         self.pred: dict[str, list[str]] = defaultdict(list)
         for a, edges in self.succ.items():
             for e in edges:
                 self.pred[e.to].append(a)
 
+        # Home label of every statement: the story label it is read under.
+        home: dict[str, str] = {}
+        for b in sorted(s for s in self.reachable if s in self.root_kind or self.is_boundary(s)):
+            q = deque([b])
+            while q:
+                s = q.popleft()
+                if s in home:
+                    continue
+                home[s] = b
+                for e in self.succ.get(s, []):
+                    if e.to not in home and not self.is_boundary(e.to):
+                        q.append(e.to)
+
         for sid in self.reachable:
             out = self.succ.get(sid, [])
             if len(out) < 2:
                 continue
-            dists = [self._bounded_dist(e.to, sid) for e in out]
-            # Branches that can loop back to the decision (ask-everything menus,
-            # "not enough affection, choose again") do not pin the join down;
-            # _region checks that each of their paths does reach it or loops.
-            pinning = [d for d in dists if sid not in d] or dists
+            # Coming back to the decision, its lead-in or its own label is a
+            # loop inside the node ("not enough affection, choose again").
+            stop = self._lead_in(sid)
+            if sid in home:
+                stop.add(home[sid])
+            dists = [self._bounded_dist(e.to, stop) for e in out]
+            # Looping branches do not pin the join down; _region checks that
+            # each of their paths does reach it or loops.
+            pinning = [d for d in dists if not stop.intersection(d)] or dists
             common = set(pinning[0]).intersection(*pinning[1:])
-            common.discard(sid)
+            common -= stop
             # Prefer points every branch reaches; pure ask-loops reach nothing
             # outside themselves, so the rest are still tried after those.
             candidates = sorted(common, key=lambda c: (
@@ -417,16 +444,13 @@ class _Builder:
 
             join = None
             regions: list[set[str]] = [set() for _ in out]
-            lead_in = self._lead_in(sid)
             for cand in candidates[:JOIN_CANDIDATES]:
-                regs = [self._region(e.to, cand, lead_in) for e in out]
+                regs = [self._region(e.to, cand, stop) for e in out]
                 if any(r is None for r in regs):
                     continue
-                # Branches that pass through labels before rejoining are only
-                # "the same scene" while they stay short; long label routes
-                # that merge later (chapter ends) are real story branches.
-                crosses = any(self.stmts[r]["t"] == "Label" for reg in regs for r in reg)
-                if crosses and max(self._lines(reg) for reg in regs) > LABEL_FOLD_MAX_LINES:
+                # A branch that goes through another story label is a real
+                # branch: that label is a node of its own.
+                if any(self.is_boundary(r) for reg in regs for r in reg):
                     break
                 join, regions = cand, regs
                 break
@@ -489,86 +513,58 @@ class _Builder:
                 dedup[e.to] = Edge(e.to, e.kind, e.text, e.cond)
             fsucc[sid] = list(dedup.values())
 
+        self.fsucc = fsucc
+
+        # Every story label (and every root) starts a node; the node owns what
+        # its label reaches before the next story label, in reading order.
+        heads = {sid for sid in fsucc if sid in self.root_kind or self.is_boundary(sid)}
+        # Reading order: breadth-first from the roots (start first).
+        rank: dict[str, int] = {}
+        q = deque(r for r in self.root_kind if r in fsucc)
+        rank.update((r, i) for i, r in enumerate(q))
+        while q:
+            s = q.popleft()
+            for e in fsucc.get(s, []):
+                if e.to not in rank:
+                    rank[e.to] = len(rank)
+                    q.append(e.to)
+        self.heads = sorted(heads, key=lambda h: (rank.get(h, len(rank)), h))
+        head_set = heads
+        self.owner: dict[str, str] = {}
+        self.members: dict[str, list[str]] = {}
+        # Exit context: the in-node branch (choice text / condition) that leads
+        # to a statement, so edges out of the node carry the player's choice.
+        self.ctx: dict[str, tuple[str, str | None, str | None] | None] = {}
         indeg: dict[str, int] = defaultdict(int)
-        for sid, edges in fsucc.items():
+        for edges in fsucc.values():
             for e in edges:
                 indeg[e.to] += 1
-        preds_single: dict[str, str] = {}
-        for sid, edges in fsucc.items():
-            for e in edges:
-                preds_single[e.to] = sid
+        for head in self.heads:
+            order: list[str] = []
+            stack: list[tuple[str, Any]] = [(head, None)]
+            while stack:
+                sid, ctx = stack.pop()
+                if sid in self.owner:
+                    continue
+                self.owner[sid] = head
+                self.ctx[sid] = ctx
+                order.append(sid)
+                for e in reversed(fsucc.get(sid, [])):
+                    if e.to in head_set or e.to in self.owner:
+                        continue
+                    # Where in-node branches rejoin, no single choice led here.
+                    nctx = None if indeg[e.to] > 1 else self._branch_ctx(ctx, e, len(fsucc.get(sid, [])))
+                    stack.append((e.to, nctx))
+            self.members[head] = order
 
-        def is_start(s: str) -> bool:
-            if s in self.root_kind:
-                return True
-            if indeg[s] != 1:
-                return True
-            p = preds_single[s]
-            return len(fsucc.get(p, [])) != 1
-
-        self.fsucc = fsucc
-        self.chains: dict[str, list[str]] = {}
-        self.chain_of: dict[str, str] = {}
-        for s in fsucc:
-            if not is_start(s):
-                continue
-            chain = [s]
-            cur = s
-            while len(fsucc.get(cur, [])) == 1:
-                nxt = fsucc[cur][0].to
-                if is_start(nxt) or nxt in self.chain_of or nxt == s:
-                    break
-                chain.append(nxt)
-                cur = nxt
-            self.chains[s] = chain
-            for x in chain:
-                self.chain_of[x] = s
-
-        # Long linear runs are still split at label boundaries once a node holds
-        # NODE_SOFT_LINES lines, so one card never swallows several scenes.
-        for s, chain in list(self.chains.items()):
-            head, part, acc = s, [], 0
-            for x in chain:
-                if part and acc >= NODE_SOFT_LINES and self.stmts[x]["t"] == "Label":
-                    self.chains[head] = part
-                    head, part, acc = x, [], 0
-                part.append(x)
-                acc += self._weight(x)
-                self.chain_of[x] = head
-            self.chains[head] = part
-
-        # Cycles with no entry point (should not happen with roots) -> make starts.
-        for s in fsucc:
-            if s not in self.chain_of:
-                self.chains[s] = [s]
-                self.chain_of[s] = s
-
-    def _weight(self, sid: str) -> int:
-        """Lines a statement stands for on the folded graph (a flavor decision
-        carries the dialogue of all its branches)."""
-        if sid in self.flavor:
-            return self._lines(self.flavor[sid]["region"])
-        return 1 if self.stmts[sid]["t"] in SAY_TYPES else 0
+    @staticmethod
+    def _branch_ctx(ctx: Any, e: Edge, fanout: int) -> Any:
+        if fanout < 2 or e.kind not in ("choice", "condition"):
+            return ctx
+        text = e.text if not ctx or not ctx[1] else f"{ctx[1]} → {e.text}"
+        return (e.kind, text, e.cond)
 
     # -------------------------------------------------------- 4. content
-
-    def _owner_labels(self) -> dict[str, str]:
-        """Nearest label (by flow) that owns each statement."""
-        owner: dict[str, str] = {}
-        # Story labels claim statements before technical ones (gallery wrappers...).
-        for name, sid in sorted(self.labels.items(), key=lambda kv: (is_technical_label(kv[0]), kv[0])):
-            if sid not in self.stmts:
-                continue
-            q = deque([sid])
-            seen = {sid}
-            while q:
-                s = q.popleft()
-                owner.setdefault(s, name)
-                for e in self.succ.get(s, []):
-                    if e.to not in seen and self.stmts[e.to]["t"] != "Label":
-                        seen.add(e.to)
-                        q.append(e.to)
-        return owner
 
     def _resolve_visual(self, st: dict[str, Any]) -> dict[str, Any] | None:
         img = st.get("img")
@@ -614,27 +610,23 @@ class _Builder:
         return {"type": kind, "items": items}
 
     def build_nodes(self) -> StoryGraph:
-        owner = self._owner_labels()
         nodes: dict[str, Node] = {}
-        used_keys: set[str] = set()
+        key_of: dict[str, str] = {}
+        for head in self.heads:
+            name = self.label_name.get(head) or head
+            key_of[head] = name
 
-        # Incoming edge text for titles of unlabeled nodes.
-        incoming_text: dict[str, str] = {}
-        for sid, edges in self.fsucc.items():
-            for e in edges:
-                if e.text and e.to not in incoming_text:
-                    incoming_text[e.to] = e.text
-
-        for start, chain in self.chains.items():
+        for head in self.heads:
+            members = self.members[head]
             labels: list[str] = []
             beats: list[dict[str, Any]] = []
             media: list[dict[str, Any]] = []
             lines = 0
-            for sid in chain:
+            for sid in members:
                 st = self.stmts[sid]
                 t = st["t"]
-                if t == "Label":
-                    labels.append(sid)
+                if t == "Label" and sid in self.label_name:
+                    labels.append(self.label_name[sid])
                 if sid in self.flavor:
                     beat = self._flavor_beat(sid)
                     beats.append(beat)
@@ -655,53 +647,60 @@ class _Builder:
                         beats.append({"type": "visual", **v})
                 elif t == "Call" and sid in self.shared_refs:
                     for c in self.shared_refs[sid]:
-                        beats.append({"type": "call", "label": c})
+                        beats.append({"type": "call", "label": self.label_name.get(c, c)})
 
-            if labels:
-                key = labels[0]
-                title = pretty_title(labels[0])
-            else:
-                parent = owner.get(start, "?")
-                text = incoming_text.get(start)
-                key = f"{parent}#{start.rsplit('|', 1)[-1]}"
-                title = f"{pretty_title(parent)} · {text}" if text else pretty_title(parent)
-            while key in used_keys:
-                key += "'"
-            used_keys.add(key)
-
-            nodes[start] = Node(
-                key=key, title=title, labels=labels, stmts=chain, beats=beats,
+            key = key_of[head]
+            nodes[head] = Node(
+                key=key, title=pretty_title(key), labels=labels, stmts=members, beats=beats,
                 media=media, cover=media[0] if media else None,
-                root=self.root_kind.get(start), lines=lines,
+                root=self.root_kind.get(head), lines=lines, group=self.stmts[head].get("f"),
             )
 
-        # Edges between nodes (keyed by node key).
-        key_of = {start: n.key for start, n in nodes.items()}
-        for start, n in nodes.items():
-            last = self.chains[start][-1]
+        def node_of(sid: str) -> str | None:
+            h = sid if sid in key_of else self.owner.get(self._rep(sid))
+            return key_of.get(h) if h else None
+
+        # Edges: every flow step that leaves the node (or re-enters its label).
+        for head, n in nodes.items():
             out: dict[str, dict[str, Any]] = {}
-            for e in self.fsucc.get(last, []):
-                tgt = key_of[self.chain_of[e.to]]
-                if tgt in out:
-                    continue
-                out[tgt] = {"to": tgt, "kind": e.kind, "text": e.text, "cond": e.cond}
-            members = list(self.chains[start])
-            for sid in self.chains[start]:
+            folded = list(n.stmts)
+            for sid in n.stmts:
                 if sid in self.flavor:
-                    members += list(self.flavor[sid]["region"])
-            for sid in members:
-                for c in self.shared_refs.get(sid, []):
-                    tgt = key_of[self.chain_of[self._rep(c)]]
-                    out.setdefault(tgt, {"to": tgt, "kind": "shared", "text": None, "cond": None})
-                for c in self.string_refs.get(sid, []):
-                    r = self._rep(c)
-                    if r not in self.chain_of:
+                    folded += list(self.flavor[sid]["region"])
+            for sid in n.stmts:
+                for e in self.fsucc.get(sid, []):
+                    internal = e.to in self.owner and self.owner[e.to] == head and e.to != head
+                    if internal:
                         continue
-                    tgt = key_of[self.chain_of[r]]
-                    if tgt != n.key:
+                    tgt = node_of(e.to)
+                    if tgt is None:
+                        continue
+                    if tgt == n.key:
+                        n.loop = True
+                        continue
+                    ctx = self._branch_ctx(self.ctx.get(sid), e, len(self.fsucc.get(sid, [])))
+                    kind = e.kind
+                    if ctx and kind not in ("dynamic", "call"):
+                        kind = ctx[0]
+                    text, cond = (ctx[1], ctx[2]) if ctx else (e.text, e.cond)
+                    if tgt in out:
+                        prev = out[tgt]
+                        if text and prev["text"] and text not in prev["text"]:
+                            prev["text"] = prev["text"] + " / " + text
+                        continue
+                    out[tgt] = {"to": tgt, "kind": kind, "text": text, "cond": cond}
+                if sid in self.dynamic_exits:
+                    out.setdefault("?" + sid, {"to": None, "kind": "dynamic",
+                                               "text": self.stmts[sid].get("target"), "cond": None})
+            for sid in folded:
+                for c in self.shared_refs.get(sid, []):
+                    tgt = node_of(c)
+                    if tgt and tgt != n.key:
+                        out.setdefault(tgt, {"to": tgt, "kind": "shared", "text": None, "cond": None})
+                for c in self.string_refs.get(sid, []):
+                    tgt = node_of(c)
+                    if tgt and tgt != n.key:
                         out.setdefault(tgt, {"to": tgt, "kind": "ref", "text": None, "cond": None})
-            if last in self.dynamic_exits:
-                out["?"] = {"to": None, "kind": "dynamic", "text": self.stmts[last].get("target"), "cond": None}
             n.out = list(out.values())
 
         # Covers: inherit the last visual of a single predecessor (one pass, in BFS order).
@@ -709,10 +708,9 @@ class _Builder:
         by_key = {n.key: n for n in nodes.values()}
         for n in nodes.values():
             for e in n.out:
-                if e["to"]:
+                if e["to"] and e["kind"] not in ("ref", "shared"):
                     preds[e["to"]].append(n.key)
-        order = self._bfs_keys(by_key)
-        for k in order:
+        for k in self._bfs_keys(by_key):
             n = by_key[k]
             if n.cover is None and len(preds[k]) == 1:
                 p = by_key[preds[k][0]]
@@ -721,33 +719,31 @@ class _Builder:
                 elif p.cover:
                     n.cover = dict(p.cover, inherited=True)
 
-        # Statement -> node key (including folded statements).
+        # Statement -> node key (folded statements included).
         stmt_to_node: dict[str, str] = {}
-        for start, chain in self.chains.items():
-            k = key_of[start]
-            for sid in chain:
+        for sid, head in self.owner.items():
+            stmt_to_node[sid] = key_of[head]
+        for sid in self.absorbed_by:
+            k = node_of(sid)
+            if k:
                 stmt_to_node[sid] = k
-        for sid, rep in self.absorbed_by.items():
-            r = self._rep(rep)
-            if r in self.chain_of:
-                stmt_to_node[sid] = key_of[self.chain_of[r]]
 
-        node_map = {n.key: n for n in nodes.values()}
-        roots = [key_of[s] for s, kind in self.root_kind.items() if s in key_of]
+        roots = [key_of[s] for s in self.root_kind if s in key_of]
         n_struct = sum(1 for d in self.decisions.values() if d["equal"] is False)
         stats = {
             "labels_total": len(self.labels),
-            "labels_in_graph": sum(len(n.labels) for n in node_map.values()),
+            "labels_in_graph": sum(len(n.labels) for n in by_key.values()),
             "stmts_reachable": len(self.reachable),
             "decisions": len(self.decisions),
             "decisions_structural": n_struct,
             "decisions_flavor": len(self.flavor),
-            "nodes": len(node_map),
-            "edges": sum(len(n.out) for n in node_map.values()),
+            "nodes": len(by_key),
+            "edges": sum(len(n.out) for n in by_key.values()),
             "roots": {k: sum(1 for v in self.root_kind.values() if v == k) for k in ("start", "shared", "orphan")},
-            "nodes_with_cover": sum(1 for n in node_map.values() if n.cover),
+            "nodes_with_cover": sum(1 for n in by_key.values() if n.cover),
+            "groups": len({n.group for n in by_key.values()}),
         }
-        return StoryGraph(nodes=node_map, stmt_to_node=stmt_to_node, roots=roots, stats=stats)
+        return StoryGraph(nodes=by_key, stmt_to_node=stmt_to_node, roots=roots, stats=stats)
 
     def _bfs_keys(self, by_key: dict[str, Node]) -> list[str]:
         order, seen = [], set()

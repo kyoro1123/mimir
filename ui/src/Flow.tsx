@@ -11,9 +11,10 @@ import {
 import { api, type OutEdge, type StoryNode } from "./api";
 import { NODE_H, NODE_W } from "./layout";
 import { NodeCard, type CardNode } from "./NodeCard";
+import { SceneFrame, type FrameNode } from "./SceneFrame";
 import { useStore } from "./store";
 
-const nodeTypes = { card: NodeCard };
+const nodeTypes = { card: NodeCard, scene: SceneFrame };
 const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "learned"]);
 const NEAR_HOPS = 2;
 
@@ -73,6 +74,7 @@ function truncate(s: string, n: number) {
 export function Flow() {
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
+  const groups = useStore((s) => s.groups);
   const visited = useStore((s) => s.visited);
   const snapshots = useStore((s) => s.snapshots);
   const current = useStore((s) => s.status.current);
@@ -87,9 +89,23 @@ export function Flow() {
 
   const dist = useMemo(() => hops(nodes, current, NEAR_HOPS + 1), [nodes, current]);
 
-  const rfNodes: CardNode[] = useMemo(() => {
+  const rfNodes: (CardNode | FrameNode)[] = useMemo(() => {
     if (!positions) return [];
-    return Object.values(nodes).map((n) => ({
+    const isDim = (k: string) => current !== null && (dist.get(k) ?? Infinity) > NEAR_HOPS;
+    // Frames first: React Flow paints later nodes on top.
+    const frames: FrameNode[] = groups.map((g) => ({
+      id: g.id,
+      type: "scene",
+      position: { x: g.x, y: g.y },
+      width: g.w,
+      height: g.h,
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      zIndex: -1,
+      data: { title: g.title, count: g.keys.length, active: current !== null && g.keys.includes(current), dim: g.keys.every(isDim) },
+    }));
+    const cards: CardNode[] = Object.values(nodes).map((n) => ({
       id: n.key,
       type: "card",
       position: positions[n.key] ?? { x: 0, y: 0 },
@@ -102,10 +118,11 @@ export function Flow() {
         current: n.key === current,
         visited: visited.has(n.key),
         snapshot: snapshots.has(n.key),
-        dim: current !== null && (dist.get(n.key) ?? Infinity) > NEAR_HOPS,
+        dim: isDim(n.key),
       },
     }));
-  }, [nodes, positions, visited, snapshots, current, selected, dist]);
+    return [...frames, ...cards];
+  }, [nodes, positions, groups, visited, snapshots, current, selected, dist]);
 
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
@@ -165,9 +182,13 @@ export function Flow() {
     if (focusKey) centerOn(focusKey);
   }, [focusTick, focusKey, centerOn]);
 
-  const onNodeClick: NodeMouseHandler<CardNode> = useCallback((_, n) => select(n.id), [select]);
-  const onNodeDoubleClick: NodeMouseHandler<CardNode> = useCallback(
+  const onNodeClick: NodeMouseHandler<CardNode | FrameNode> = useCallback(
+    (_, n) => select(n.type === "card" ? n.id : null),
+    [select],
+  );
+  const onNodeDoubleClick: NodeMouseHandler<CardNode | FrameNode> = useCallback(
     async (_, n) => {
+      if (n.type !== "card") return;
       try {
         const r = await api.jump(n.id);
         notify(r.via === "snapshot" ? "已读取快照跳转" : "已直接跳转（状态可能不一致）");
@@ -208,6 +229,7 @@ export function Flow() {
         pannable
         zoomable
         nodeColor={(n) => {
+          if (n.type === "scene") return "transparent";
           const d = n.data as unknown as { current: boolean; visited: boolean };
           return d.current ? "#f5b942" : d.visited ? "#5b8def" : "#3a3f4b";
         }}

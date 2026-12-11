@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
-import { layoutGraph, type Positions } from "./layout";
+import { layoutGraph, type Group, type Positions } from "./layout";
 
 type Game = { name: string | null; version: string | null; renpy: string | null };
 
@@ -9,6 +9,7 @@ type State = {
   game: Game | null;
   nodes: Record<string, StoryNode>;
   positions: Positions | null;
+  groups: Group[];
   visited: Set<string>;
   snapshots: Set<string>;
   status: Status;
@@ -37,6 +38,7 @@ export const useStore = create<State>((set, get) => ({
   game: null,
   nodes: {},
   positions: null,
+  groups: [],
   visited: new Set(),
   snapshots: new Set(),
   status: emptyStatus,
@@ -58,12 +60,13 @@ export const useStore = create<State>((set, get) => ({
     }
     const nodes: Record<string, StoryNode> = {};
     for (const n of g.nodes) nodes[n.key] = n;
-    const positions = await layoutGraph(g.nodes);
+    const { positions, groups } = await layoutGraph(g.nodes);
     set({
       loading: false,
       game: g.game,
       nodes,
       positions,
+      groups,
       visited: new Set(g.visited),
       snapshots: new Set(g.snapshots),
       status,
