@@ -1,12 +1,14 @@
 import { create } from "zustand";
-import { api, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
+import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
-type Game = { name: string | null; version: string | null; renpy: string | null };
+type Build = { name: string | null; version: string | null; renpy: string | null };
 
 type State = {
   loading: boolean;
-  game: Game | null;
+  /** Games the user has added; the open one has `current`. */
+  library: GameEntry[];
+  build: Build | null;
   nodes: Record<string, StoryNode>;
   positions: Positions | null;
   groups: Group[];
@@ -23,6 +25,7 @@ type State = {
   toast: { text: string; level: "error" | "info"; id: number } | null;
 
   load: () => Promise<void>;
+  loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
   focus: (key: string) => void;
@@ -31,11 +34,12 @@ type State = {
   notify: (text: string, level?: "error" | "info") => void;
 };
 
-const emptyStatus: Status = { connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
+const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
 
 export const useStore = create<State>((set, get) => ({
   loading: true,
-  game: null,
+  library: [],
+  build: null,
   nodes: {},
   positions: null,
   groups: [],
@@ -52,10 +56,13 @@ export const useStore = create<State>((set, get) => ({
   load: async () => {
     const g: GraphResponse = await api.graph();
     const status: Status = {
+      game: g.game,
       connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, tainted: g.tainted,
     };
     if (!g.ready) {
-      set({ loading: false, status });
+      // No game open, or not exported yet: nothing to draw.
+      set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
+        visited: new Set(), snapshots: new Set(), selected: null });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -63,7 +70,7 @@ export const useStore = create<State>((set, get) => ({
     const { positions, groups } = await layoutGraph(g.nodes, g.groups);
     set({
       loading: false,
-      game: g.game,
+      build: g.build,
       nodes,
       positions,
       groups,
@@ -71,6 +78,11 @@ export const useStore = create<State>((set, get) => ({
       snapshots: new Set(g.snapshots),
       status,
     });
+  },
+
+  loadLibrary: async () => {
+    const lib = await api.games();
+    set({ library: lib.games });
   },
 
   onLive: (m) => {
@@ -105,6 +117,12 @@ export const useStore = create<State>((set, get) => ({
         break;
       case "graph":
         void get().load();
+        break;
+      case "game":
+        // Another game was opened (or the open one removed): start over.
+        set({ loading: true, selected: null, follow: true });
+        void get().load();
+        void get().loadLibrary();
         break;
       case "toast":
         get().notify(m.text, m.level);

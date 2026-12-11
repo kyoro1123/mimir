@@ -23,6 +23,8 @@ from .impact import annotate_impact
 from .simplify import simplify
 
 AGENT_FILES = ("zz_mimir.rpy", "mimir_agent.py")
+# Files the agent and Ren'Py leave behind: removed on uninstall.
+AGENT_LEFTOVERS = AGENT_FILES + ("zz_mimir.rpyc", "zz_mimir.rpyc.bak", "mimir_agent.json")
 SKIP_DIRS = {"saves", "cache", "__pycache__", "tl"}
 
 
@@ -41,7 +43,7 @@ class Project:
         self.root = Path(game_root).resolve()
         self.gamedir = self.root / "game"
         if not self.gamedir.is_dir():
-            raise SystemExit(f"not a Ren'Py game (no game/ folder): {self.root}")
+            raise ValueError(f"not a Ren'Py game (no game/ folder): {self.root}")
         gid = hashlib.sha1(str(self.root).lower().encode()).hexdigest()[:12]
         self.dir = data_root() / "games" / f"{self.root.name[:40]}-{gid}"
         self.thumbs = self.dir / "thumbs"
@@ -81,6 +83,20 @@ class Project:
                 shutil.copy2(s, d)
                 changed = True
         return changed
+
+    def uninstall_agent(self) -> list[Path]:
+        """Remove every file the agent added to the game. Returns what was removed."""
+        removed = [self.gamedir / fn for fn in AGENT_LEFTOVERS if (self.gamedir / fn).exists()]
+        removed += list((self.gamedir / "__pycache__").glob("mimir_agent.*"))
+        for p in removed:
+            p.unlink()
+        return removed
+
+    @property
+    def name(self) -> str:
+        """The game's own name once exported, else its folder name."""
+        game = (self.export or {}).get("game") or {}
+        return game.get("name") or self.root.name
 
     def agent_info(self) -> dict[str, Any] | None:
         p = self.gamedir / "mimir_agent.json"

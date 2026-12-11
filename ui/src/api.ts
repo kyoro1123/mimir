@@ -38,7 +38,12 @@ export type Impact = { key: string; title: string; var: string };
 
 export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
 
+export type GameRef = { root: string; name: string };
+export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
+export type LibraryResponse = { current: string | null; games: GameEntry[]; uninstalled?: string[] };
+
 export type Status = {
+  game: GameRef | null;
   connected: boolean;
   status: "waiting" | "exporting" | "ready";
   current: string | null;
@@ -50,7 +55,7 @@ export type GraphResponse =
   | ({ ready: false } & Status)
   | ({
       ready: true;
-      game: { name: string | null; version: string | null; renpy: string | null };
+      build: { name: string | null; version: string | null; renpy: string | null };
       stats: Record<string, unknown>;
       nodes: StoryNode[];
       groups: SceneGroup[];
@@ -66,6 +71,7 @@ export type LiveMsg =
   | { type: "edge"; from: string; to: string }
   | { type: "snapshot"; key: string }
   | { type: "graph" }
+  | { type: "game" }
   | { type: "toast"; level: "error" | "info"; text: string };
 
 async function json<T>(r: Response): Promise<T> {
@@ -81,17 +87,27 @@ async function json<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+function post<T>(url: string, body: unknown): Promise<T> {
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then((r) => json<T>(r));
+}
+
 export const api = {
   graph: () => fetch("/api/graph").then((r) => json<GraphResponse>(r)),
   node: (key: string) => fetch(`/api/node/${encodeURIComponent(key)}`).then((r) => json<NodeDetail>(r)),
   jump: (key: string, mode: "auto" | "direct" = "auto") =>
-    fetch("/api/jump", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key, mode }),
-    }).then((r) => json<{ ok: boolean; via: "snapshot" | "direct" }>(r)),
-  undo: () => fetch("/api/undo", { method: "POST" }).then((r) => json<{ ok: boolean }>(r)),
-  launch: () => fetch("/api/launch", { method: "POST" }).then((r) => json<{ ok: boolean; exe: string }>(r)),
+    post<{ ok: boolean; via: "snapshot" | "direct" }>("/api/jump", { key, mode }),
+  undo: () => post<{ ok: boolean }>("/api/undo", {}),
+  games: () => fetch("/api/games").then((r) => json<LibraryResponse>(r)),
+  addGame: (root: string) => post<LibraryResponse>("/api/games", { root }),
+  openGame: (root: string) => post<LibraryResponse>("/api/games/open", { root }),
+  removeGame: (root: string) =>
+    fetch(`/api/games?root=${encodeURIComponent(root)}`, { method: "DELETE" }).then((r) => json<LibraryResponse>(r)),
+  pickFolder: () => post<{ path: string | null }>("/api/pick-folder", {}),
+  launch: () => post<{ ok: boolean; exe: string }>("/api/launch", {}),
 };
 
 export function mediaUrl(file: string, w = 320): string {

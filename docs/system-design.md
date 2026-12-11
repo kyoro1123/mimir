@@ -239,11 +239,15 @@ Node {
 问题是"SQLite 是不是用来持久化第一次动态解析的结果"。答案是：持久化确实需要，目的是以后不启动游戏也能秒开流程图，但 v1 用普通文件就够了：
 
 ```
-%LOCALAPPDATA%/Mimir/games/<game_id>/
-  meta.json            # 指纹、Ren'Py 版本、导出时间
-  export.json.gz       # Agent 原始导出 —— 唯一事实来源
-  thumbs/<hash>.webp   # 封面缓存（Core 按需通过 /file 拉取原图并生成，连接期间后台预取）
+%LOCALAPPDATA%/Mimir/
+  library.json           # 游戏库：添加过的游戏文件夹、上次打开的游戏
+  games/<game_id>/
+    meta.json            # 指纹、Ren'Py 版本、导出时间
+    export.json.gz       # Agent 原始导出 —— 唯一事实来源
+    thumbs/<hash>.webp   # 封面缓存（Core 按需通过 /file 拉取原图并生成，连接期间后台预取）
 ```
+
+- **游戏库**：Core 启动时不绑定游戏（`mimir serve`，可选地带一个游戏路径）。在 UI 里添加游戏文件夹：可以粘贴路径（游戏根目录或其 `game/` 子目录都行），也可以用本机的文件夹选择框。之后可以在顶栏切换游戏。同一时间只打开一个游戏（`GameSession`），切换时停掉旧会话，再给新游戏装 Agent、读缓存。从游戏库移除时，同时清理 Agent 放进游戏目录的文件。启动时自动重新打开上次的游戏。
 
 - **图在内存中构建**：Core 启动时读取 `export.json.gz`，现场计算聚合，耗时在秒级。因为保存的是原始导出，以后改进聚合算法时**不需要重新运行游戏**。
 - **重新导出的时机**：指纹由 `game/` 下全部 `.rpyc`、`.rpa` 的路径、大小、修改时间哈希得到，Core 不启动游戏就能计算。指纹变化（游戏更新）后，下次游戏连上时自动重新导出。

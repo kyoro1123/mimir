@@ -3,10 +3,11 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { api, connectLive } from "./api";
 import { Drawer } from "./Drawer";
 import { Flow } from "./Flow";
+import { AddGame, GameMenu } from "./Games";
 import { useStore } from "./store";
 
 function TopBar() {
-  const game = useStore((s) => s.game);
+  const build = useStore((s) => s.build);
   const status = useStore((s) => s.status);
   const live = useStore((s) => s.live);
   const nodes = useStore((s) => s.nodes);
@@ -27,13 +28,16 @@ function TopBar() {
         : cur
           ? cur.title
           : "已连接"
-    : "等待游戏启动";
+    : status.game
+      ? "等待游戏启动"
+      : "未选择游戏";
 
   return (
     <header className="topbar">
       <div className="brand">Mimir</div>
       <div className="game">
-        {game?.name ?? "—"} {game?.version && <span className="muted">v{game.version}</span>}
+        <GameMenu />
+        {build?.version && <span className="muted">v{build.version}</span>}
       </div>
       <div className="status">
         <span className={`dot ${dot}`} />
@@ -43,7 +47,7 @@ function TopBar() {
         )}
       </div>
       <div className="actions">
-        {!status.connected && (
+        {status.game && !status.connected && (
           <button
             onClick={() =>
               api.launch().then(
@@ -96,11 +100,13 @@ export function App() {
   const loading = useStore((s) => s.loading);
   const positions = useStore((s) => s.positions);
   const status = useStore((s) => s.status);
+  const loadLibrary = useStore((s) => s.loadLibrary);
 
   useEffect(() => {
     void load();
+    void loadLibrary();
     return connectLive(onLive, setLive);
-  }, [load, onLive, setLive]);
+  }, [load, loadLibrary, onLive, setLive]);
 
   return (
     <div className="app">
@@ -111,11 +117,22 @@ export function App() {
             <Flow />
           ) : (
             <div className="empty">
-              {loading
-                ? "加载中…"
-                : status.connected
-                  ? "正在从游戏导出剧情结构…"
-                  : "还没有这个游戏的数据：请启动游戏（Agent 会自动导出）"}
+              {loading ? (
+                "加载中…"
+              ) : !status.game ? (
+                <div className="welcome">
+                  <h2>添加一个 Ren'Py 游戏</h2>
+                  <p className="muted">
+                    选择游戏文件夹（含 game 目录的那一层）。Mimir 会往 game 目录里放一个小 Agent，
+                    启动游戏后自动导出剧情结构；从游戏库移除时会一并清理。
+                  </p>
+                  <AddGame />
+                </div>
+              ) : status.connected ? (
+                "正在从游戏导出剧情结构…"
+              ) : (
+                "还没有这个游戏的数据：点右上角「启动游戏」（Agent 会自动导出）"
+              )}
             </div>
           )}
         </ReactFlowProvider>
