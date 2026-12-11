@@ -8,6 +8,7 @@ import { useStore } from "./store";
 function TopBar() {
   const game = useStore((s) => s.game);
   const status = useStore((s) => s.status);
+  const live = useStore((s) => s.live);
   const nodes = useStore((s) => s.nodes);
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
@@ -15,8 +16,10 @@ function TopBar() {
   const notify = useStore((s) => s.notify);
 
   const cur = status.current ? nodes[status.current] : null;
-  const dot = status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
-  const text = status.connected
+  const dot = !live ? "off" : status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
+  const text = !live
+    ? "与 Mimir 断开，重连中…"
+    : status.connected
     ? status.status === "exporting"
       ? "正在导出剧情…"
       : status.main_menu
@@ -89,14 +92,15 @@ function Toast() {
 export function App() {
   const load = useStore((s) => s.load);
   const onLive = useStore((s) => s.onLive);
+  const setLive = useStore((s) => s.setLive);
   const loading = useStore((s) => s.loading);
   const positions = useStore((s) => s.positions);
   const status = useStore((s) => s.status);
 
   useEffect(() => {
     void load();
-    return connectLive(onLive);
-  }, [load, onLive]);
+    return connectLive(onLive, setLive);
+  }, [load, onLive, setLive]);
 
   return (
     <div className="app">

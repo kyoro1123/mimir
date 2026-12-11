@@ -16,6 +16,8 @@ export type StoryNode = {
   root: "start" | "orphan" | "shared" | null;
   lines: number;
   loop: boolean;
+  choices: number;
+  key_choices: number;
   cover: Media | null;
   media: Media[];
   out: OutEdge[];
@@ -24,8 +26,10 @@ export type StoryNode = {
 export type Beat =
   | { type: "say"; who: string | null; what: string }
   | ({ type: "visual" } & Media)
-  | { type: "choice" | "branch"; items: { text: string | null; cond: string | null; effects: string[]; lines: number }[] }
+  | { type: "choice" | "branch"; key?: boolean; items: { text: string | null; cond: string | null; effects: string[]; lines: number; impacts?: Impact[] }[] }
   | { type: "call"; label: string };
+
+export type Impact = { key: string; title: string; var: string };
 
 export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
 
@@ -88,15 +92,17 @@ export function mediaUrl(file: string, w = 320): string {
   return `/api/media?file=${encodeURIComponent(file)}&w=${w}`;
 }
 
-export function connectLive(onMsg: (m: LiveMsg) => void): () => void {
+export function connectLive(onMsg: (m: LiveMsg) => void, onOpen: (open: boolean) => void): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let timer: number | undefined;
   const open = () => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/api/live`);
+    ws.onopen = () => onOpen(true);
     ws.onmessage = (e) => onMsg(JSON.parse(e.data) as LiveMsg);
     ws.onclose = () => {
+      onOpen(false);
       if (!closed) timer = window.setTimeout(open, 2000);
     };
   };

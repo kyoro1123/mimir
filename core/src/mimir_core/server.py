@@ -94,7 +94,10 @@ def create_app(project: Project, ui_dist: Path | None = None) -> FastAPI:
         if kind != "pos" or g is None:
             return
 
-        live.main_menu = bool(evt.get("main_menu"))
+        main_menu = bool(evt.get("main_menu"))
+        if main_menu != live.main_menu:
+            live.main_menu = main_menu
+            await broadcast(status_msg())
         key = None if live.main_menu else g.stmt_to_node.get(evt.get("stmt") or "")
         if key not in g.nodes:
             key = None

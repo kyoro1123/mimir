@@ -63,11 +63,14 @@ class Node:
     root: str | None = None  # "start" | "orphan" | "shared" | None
     lines: int = 0
     loop: bool = False  # a collapsed loop (ask-loop, scene loop, small hub)
+    choices: int = 0  # in-node (flavor) menus
+    key_choices: int = 0  # ... whose effects are tested by a condition elsewhere
 
     def to_json(self) -> dict[str, Any]:
         return {
             "key": self.key, "title": self.title, "labels": self.labels, "root": self.root,
-            "lines": self.lines, "loop": self.loop, "cover": self.cover, "media": self.media,
+            "lines": self.lines, "loop": self.loop, "choices": self.choices,
+            "key_choices": self.key_choices, "cover": self.cover, "media": self.media,
             "out": self.out,
         }
 

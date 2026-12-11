@@ -117,6 +117,9 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .out-text { flex: 1; }
 .out-target { color: var(--muted); font-size: 12px; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .beat-choice { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.beat-choice.key { border-left: 3px solid var(--current); }
+.impact { display: block; background: none; border: none; padding: 1px 0; font-size: 12px; color: var(--current); }
+.card-meta .key b { color: var(--current); font-weight: 600; }
 .beat-choice-head { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .beat-choice-item { padding: 3px 0; }
 .choice-text { color: var(--choice); }

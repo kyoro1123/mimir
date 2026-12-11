@@ -9,6 +9,7 @@ from collections import Counter
 
 from .export import load_export
 from .graph import build_graph
+from .impact import annotate_impact
 from .simplify import simplify
 
 
@@ -17,6 +18,7 @@ def cmd_graph(args: argparse.Namespace) -> None:
     g = build_graph(ex)
     if not args.raw:
         simplify(g)
+        annotate_impact(g, ex)
     print(json.dumps(g.stats, indent=2, ensure_ascii=False))
 
     nodes = list(g.nodes.values())

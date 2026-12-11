@@ -14,15 +14,29 @@ const KIND_LABEL: Record<string, string> = {
   learned: "实际走过",
 };
 
-function ChoiceBeat({ beat }: { beat: Extract<Beat, { type: "choice" | "branch" }> }) {
+function ChoiceBeat({
+  beat,
+  onGo,
+}: {
+  beat: Extract<Beat, { type: "choice" | "branch" }>;
+  onGo: (key: string) => void;
+}) {
   return (
-    <div className="beat-choice">
-      <div className="beat-choice-head">{beat.type === "choice" ? "节点内选项" : "节点内条件"}</div>
+    <div className={`beat-choice ${beat.key ? "key" : ""}`}>
+      <div className="beat-choice-head">
+        {beat.type === "choice" ? "选项" : "条件"}
+        {beat.key ? " · ★ 影响后续剧情" : " · 只影响当下的台词"}
+      </div>
       {beat.items.map((it, i) => (
         <div key={i} className="beat-choice-item">
           <span className="choice-text">{it.text ?? "（默认）"}</span>
           {it.lines > 0 && <span className="muted"> · {it.lines} 句</span>}
           {it.effects.length > 0 && <code className="effects">{it.effects.join("; ")}</code>}
+          {it.impacts?.map((p) => (
+            <button key={p.key} className="impact" onClick={() => onGo(p.key)} title={`变量 ${p.var}`}>
+              → 在「{p.title}」被判断
+            </button>
+          ))}
         </div>
       ))}
     </div>
@@ -134,9 +148,16 @@ export function Drawer() {
 
         {choices.length > 0 && (
           <section>
-            <h4>节点内的选择</h4>
+            <h4>节点内的选择（不改变去向）</h4>
             {choices.map((b, i) => (
-              <ChoiceBeat key={i} beat={b} />
+              <ChoiceBeat
+                key={i}
+                beat={b}
+                onGo={(k) => {
+                  select(k);
+                  focus(k);
+                }}
+              />
             ))}
           </section>
         )}

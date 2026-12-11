@@ -12,6 +12,8 @@ type State = {
   visited: Set<string>;
   snapshots: Set<string>;
   status: Status;
+  /** The live WebSocket to Mimir Core is open. */
+  live: boolean;
   selected: string | null;
   follow: boolean;
   /** Bumped to ask the canvas to center on `focusKey`. */
@@ -24,6 +26,7 @@ type State = {
   select: (key: string | null) => void;
   focus: (key: string) => void;
   setFollow: (on: boolean) => void;
+  setLive: (open: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
 };
 
@@ -37,6 +40,7 @@ export const useStore = create<State>((set, get) => ({
   visited: new Set(),
   snapshots: new Set(),
   status: emptyStatus,
+  live: false,
   selected: null,
   follow: true,
   focusTick: 0,
@@ -108,6 +112,12 @@ export const useStore = create<State>((set, get) => ({
   select: (key) => set({ selected: key }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
+  setLive: (open) => {
+    const was = get().live;
+    set({ live: open });
+    // Reconnected: resync everything we may have missed.
+    if (open && !was && !get().loading) void get().load();
+  },
   notify: (text, level = "info") => {
     const id = Date.now();
     set({ toast: { text, level, id } });

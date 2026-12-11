@@ -18,6 +18,7 @@ from typing import Any
 
 from .export import Export, load_export, loads_export
 from .graph import StoryGraph, build_graph
+from .impact import annotate_impact
 from .simplify import simplify
 
 AGENT_FILES = ("zz_mimir.rpy", "mimir_agent.py")
@@ -129,6 +130,7 @@ class Project:
         assert self.export is not None
         g = build_graph(self.export)
         simplify(g)
+        annotate_impact(g, self.export)
         self.graph = g
         self._apply_learned()
 
@@ -146,6 +148,10 @@ class Project:
             return False
         node = g.nodes[a]
         if any(e["to"] == b for e in node.out):
+            return False
+        # b -> a already exists: this is a return from a call (shared scene back to
+        # its caller) or a loop back, not new information.
+        if any(e["to"] == a for e in g.nodes[b].out):
             return False
         node.out.append({"to": b, "kind": "learned", "text": None, "cond": None})
         if persist:

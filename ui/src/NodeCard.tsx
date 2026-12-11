@@ -42,6 +42,11 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
         {!compact && (
           <div className="card-meta">
             <span>{node.lines} 句</span>
+            {node.choices > 0 && (
+              <span className={node.key_choices ? "key" : ""} title={`节点内 ${node.choices} 处选择，其中 ${node.key_choices} 处会在后续剧情被判断`}>
+                ◇{node.choices}{node.key_choices > 0 && <>·<b>★{node.key_choices}</b></>}
+              </span>
+            )}
             {node.loop && <span title="包含循环 / 对话循环">↻</span>}
             {snapshot && <span title="有存档快照：可精确跳转">◉</span>}
             {node.root === "start" && <span className="tag">起点</span>}
