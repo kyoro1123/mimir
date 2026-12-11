@@ -79,7 +79,14 @@ def sid(name):
 
 
 def name_of(stmt_id):
-    return _id_to_name.get(stmt_id, stmt_id)
+    if stmt_id in _id_to_name:
+        return _id_to_name[stmt_id]
+    # Not exported in this session (e.g. Core used a cached export): parse
+    # "filename|version|serial" back into Ren'Py's tuple name.
+    parts = stmt_id.rsplit("|", 2)
+    if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+        return (parts[0], int(parts[1]), int(parts[2]))
+    return stmt_id
 
 
 def nid(node):

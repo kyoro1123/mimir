@@ -43,6 +43,44 @@ def cmd_graph(args: argparse.Namespace) -> None:
         print("\nwrote", args.out)
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    import threading
+    import webbrowser
+    from pathlib import Path
+
+    import uvicorn
+
+    from .project import Project, repo_agent_dir
+    from .server import create_app
+
+    project = Project(args.game)
+    if project.install_agent():
+        print("agent installed into", project.gamedir, "- (re)start the game to load it")
+    if project.load_cached():
+        print(f"loaded cached export: {len(project.graph.nodes)} nodes")
+    ui_dist = repo_agent_dir().parent / "ui" / "dist"
+    app = create_app(project, ui_dist if ui_dist.is_dir() else None)
+    url = f"http://127.0.0.1:{args.port}/"
+    print("Mimir:", url, "| data:", project.dir)
+    if not args.no_browser and ui_dist.is_dir():
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+def cmd_uninstall(args: argparse.Namespace) -> None:
+    from .project import AGENT_FILES, Project
+
+    project = Project(args.game)
+    for fn in AGENT_FILES + ("zz_mimir.rpyc", "zz_mimir.rpyc.bak", "mimir_agent.json"):
+        p = project.gamedir / fn
+        if p.exists():
+            p.unlink()
+            print("removed", p)
+    for p in (project.gamedir / "__pycache__").glob("mimir_agent.*"):
+        p.unlink()
+        print("removed", p)
+
+
 def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -55,6 +93,16 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--sample", type=int, default=8)
     g.add_argument("--raw", action="store_true", help="skip node-level simplification")
     g.set_defaults(func=cmd_graph)
+
+    s = sub.add_parser("serve", help="install the agent, serve the UI, follow the running game")
+    s.add_argument("game", help="game root folder (the one containing game/)")
+    s.add_argument("--port", type=int, default=47900)
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(func=cmd_serve)
+
+    u = sub.add_parser("uninstall", help="remove the agent from a game")
+    u.add_argument("game")
+    u.set_defaults(func=cmd_uninstall)
 
     args = p.parse_args(argv)
     args.func(args)

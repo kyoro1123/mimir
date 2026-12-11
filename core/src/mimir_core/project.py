@@ -1,0 +1,168 @@
+"""A game project: its cache directory, export, graph and persistent metadata.
+
+Layout (per game):
+    %LOCALAPPDATA%/Mimir/games/<game_id>/
+        meta.json          fingerprint, snapshots taken, learned edges
+        export.json.gz     raw agent export (single source of truth)
+        thumbs/            thumbnail cache
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+from .export import Export, load_export, loads_export
+from .graph import StoryGraph, build_graph
+from .simplify import simplify
+
+AGENT_FILES = ("zz_mimir.rpy", "mimir_agent.py")
+SKIP_DIRS = {"saves", "cache", "__pycache__", "tl"}
+
+
+def data_root() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
+    return Path(base) / "Mimir"
+
+
+def repo_agent_dir() -> Path:
+    # core/src/mimir_core/project.py -> <repo>/agent
+    return Path(__file__).resolve().parents[3] / "agent"
+
+
+class Project:
+    def __init__(self, game_root: str | Path):
+        self.root = Path(game_root).resolve()
+        self.gamedir = self.root / "game"
+        if not self.gamedir.is_dir():
+            raise SystemExit(f"not a Ren'Py game (no game/ folder): {self.root}")
+        gid = hashlib.sha1(str(self.root).lower().encode()).hexdigest()[:12]
+        self.dir = data_root() / "games" / f"{self.root.name[:40]}-{gid}"
+        self.thumbs = self.dir / "thumbs"
+        self.thumbs.mkdir(parents=True, exist_ok=True)
+        self.meta_path = self.dir / "meta.json"
+        self.export_path = self.dir / "export.json.gz"
+        self.meta: dict[str, Any] = self._load_meta()
+        self.export: Export | None = None
+        self.graph: StoryGraph | None = None
+
+    # ------------------------------------------------------------ meta
+
+    def _load_meta(self) -> dict[str, Any]:
+        if self.meta_path.exists():
+            meta = json.loads(self.meta_path.read_text("utf-8"))
+        else:
+            meta = {}
+        meta.setdefault("fingerprint", None)
+        meta.setdefault("snapshots", [])
+        meta.setdefault("learned", [])  # [[from_key, to_key], ...]
+        return meta
+
+    def save_meta(self) -> None:
+        tmp = self.meta_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.meta, ensure_ascii=False, indent=1), "utf-8")
+        tmp.replace(self.meta_path)
+
+    # ------------------------------------------------------------ agent install
+
+    def install_agent(self) -> bool:
+        """Copy the agent into game/. Returns True if anything changed."""
+        changed = False
+        src = repo_agent_dir()
+        for fn in AGENT_FILES:
+            s, d = src / fn, self.gamedir / fn
+            if not d.exists() or d.read_bytes() != s.read_bytes():
+                shutil.copy2(s, d)
+                changed = True
+        return changed
+
+    def agent_info(self) -> dict[str, Any] | None:
+        p = self.gamedir / "mimir_agent.json"
+        try:
+            return json.loads(p.read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def launch_target(self) -> Path | None:
+        exes = [p for p in self.root.glob("*.exe") if "python" not in p.name.lower()]
+        return exes[0] if exes else None
+
+    # ------------------------------------------------------------ export / graph
+
+    def fingerprint(self) -> str:
+        h = hashlib.sha1()
+        for dirpath, dirnames, filenames in os.walk(self.gamedir):
+            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+            for fn in sorted(filenames):
+                if not fn.endswith((".rpa", ".rpyc")) or fn.startswith("zz_mimir"):
+                    continue
+                st = os.stat(os.path.join(dirpath, fn))
+                rel = os.path.relpath(os.path.join(dirpath, fn), self.gamedir)
+                h.update(f"{rel}|{st.st_size}|{int(st.st_mtime)}\n".encode())
+        return h.hexdigest()
+
+    def has_current_export(self) -> bool:
+        return self.export_path.exists() and self.meta.get("fingerprint") == self.fingerprint()
+
+    def load_cached(self) -> bool:
+        if not self.export_path.exists():
+            return False
+        self.export = load_export(self.export_path)
+        self.rebuild()
+        return True
+
+    def store_export(self, gz_bytes: bytes) -> None:
+        self.export = loads_export(gz_bytes)
+        self.export_path.write_bytes(gz_bytes)
+        fp = self.fingerprint()
+        if self.meta.get("fingerprint") != fp:
+            # The game changed: snapshots and learned edges may no longer apply.
+            self.meta.update(fingerprint=fp, snapshots=[], learned=[])
+        self.save_meta()
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        assert self.export is not None
+        g = build_graph(self.export)
+        simplify(g)
+        self.graph = g
+        self._apply_learned()
+
+    def _apply_learned(self) -> None:
+        g = self.graph
+        if g is None:
+            return
+        for a, b in self.meta["learned"]:
+            self.add_edge(a, b, persist=False)
+
+    def add_edge(self, a: str, b: str, persist: bool = True) -> bool:
+        """Record an observed transition a -> b. Returns True if it was new."""
+        g = self.graph
+        if g is None or a not in g.nodes or b not in g.nodes or a == b:
+            return False
+        node = g.nodes[a]
+        if any(e["to"] == b for e in node.out):
+            return False
+        node.out.append({"to": b, "kind": "learned", "text": None, "cond": None})
+        if persist:
+            self.meta["learned"].append([a, b])
+            self.save_meta()
+        return True
+
+    # ------------------------------------------------------------ snapshots
+
+    @staticmethod
+    def snapshot_slot(key: str) -> str:
+        return "_mimir-n-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+
+    def has_snapshot(self, key: str) -> bool:
+        return key in self.meta["snapshots"]
+
+    def mark_snapshot(self, key: str) -> None:
+        if key not in self.meta["snapshots"]:
+            self.meta["snapshots"].append(key)
+            self.save_meta()
