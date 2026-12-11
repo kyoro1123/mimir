@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .graph import Node, StoryGraph
+from .graph import NODE_SOFT_LINES, Node, StoryGraph
 
 ANNOTATION_KINDS = {"ref", "shared"}
 LOOP_MAX_LINES = 200
@@ -104,8 +104,14 @@ def eliminate_routers(g: StoryGraph) -> int:
             # Annotation edges of the router move to its (first) predecessor.
             pn = nodes[ps[0]]
             pn.out += [e for e in n.out if e["kind"] in ANNOTATION_KINDS and e["to"] != pn.key]
-            for sid in n.stmts:
-                g.stmt_to_node[sid] = ps[0] if len(ps) == 1 else g.stmt_to_node.get(sid)
+            # Statements of a removed router belong to its only predecessor; with
+            # several, they are left unmapped (the live view keeps the last node).
+            for sid, owner in list(g.stmt_to_node.items()):
+                if owner == k:
+                    if len(ps) == 1:
+                        g.stmt_to_node[sid] = ps[0]
+                    else:
+                        del g.stmt_to_node[sid]
             del nodes[k]
             removed += 1
             changed = True
@@ -233,6 +239,9 @@ def merge_chains(g: StoryGraph) -> int:
             b = nodes[b_key]
             if b.root or len(preds.get(b_key, [])) != 1:
                 continue
+            # Keep the scene-sized split made at label boundaries.
+            if b.labels and b.key in b.labels and a.lines >= NODE_SOFT_LINES and b.lines:
+                continue
             _absorb(a, b)
             a.out = [e for e in a.out if e["to"] != b_key] + b.out
             for sid, owner in list(g.stmt_to_node.items()):
@@ -248,6 +257,40 @@ def merge_chains(g: StoryGraph) -> int:
     return merged
 
 
+def prune_empty_roots(g: StoryGraph) -> int:
+    """Entry points with no dialogue and no pictures (chapter-end markers,
+    minigame dice rolls, gallery helpers) carry nothing for a walkthrough:
+    drop dead-end ones, and let one-exit ones hand their entry role on."""
+    nodes = g.nodes
+    removed = 0
+    changed = True
+    while changed:
+        changed = False
+        preds = _preds(nodes)
+        for k in list(nodes):
+            n = nodes[k]
+            if not n.root or n.lines or n.media or preds.get(k):
+                continue
+            flow = [e for e in _flow(n) if e["to"] != k and e["to"] in nodes]
+            if len(flow) > 1:
+                continue
+            if flow:
+                t = nodes[flow[0]["to"]]
+                if not t.root:
+                    t.root = n.root
+                    g.roots.append(t.key)
+            for sid, owner in list(g.stmt_to_node.items()):
+                if owner == k:
+                    del g.stmt_to_node[sid]
+            del nodes[k]
+            for m in nodes.values():
+                m.out = [e for e in m.out if e["to"] != k]
+            removed += 1
+            changed = True
+            break
+    return removed
+
+
 def simplify(g: StoryGraph) -> dict[str, int]:
     before = len(g.nodes)
     r = eliminate_routers(g)
@@ -255,10 +298,13 @@ def simplify(g: StoryGraph) -> dict[str, int]:
     m = merge_chains(g)
     r2 = eliminate_routers(g)
     m2 = merge_chains(g)
+    p = prune_empty_roots(g)
     g.roots = [k for k in g.roots if k in g.nodes]
+    for sid in [s for s, k in g.stmt_to_node.items() if k not in g.nodes]:
+        del g.stmt_to_node[sid]
     stats = {
         "nodes_before": before, "routers_removed": r + r2, "loops_collapsed": c,
-        "chains_merged": m + m2, "nodes_after": len(g.nodes),
+        "chains_merged": m + m2, "empty_roots_pruned": p, "nodes_after": len(g.nodes),
         "edges_after": sum(len(n.out) for n in g.nodes.values()),
     }
     g.stats.update({"simplify": stats, "nodes": len(g.nodes), "edges": stats["edges_after"]})

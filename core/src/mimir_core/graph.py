@@ -22,6 +22,13 @@ from .export import Export
 # Statement types whose branches make a decision.
 DECISION_TYPES = {"Menu", "If", "While"}
 SAY_TYPES = {"Say", "TranslateSay"}
+# Convergence search depth (statements) and the size up to which branches that
+# cross labels before rejoining are still folded into one node.
+JOIN_HORIZON = 400
+LABEL_FOLD_MAX_LINES = 80
+JOIN_CANDIDATES = 4
+# A linear run of labels becomes a new node at the next label once it has this many lines.
+NODE_SOFT_LINES = 100
 
 # Labels that are never part of the story graph.
 TECHNICAL_LABELS = {
@@ -328,13 +335,14 @@ class _Builder:
     # --------------------------------------------------- 2. decisions
 
     def _bounded_dist(self, start: str, origin: str) -> dict[str, int]:
-        """BFS distances from `start`, not crossing labels (they are terminal)
-        and not re-entering the decision itself."""
+        """BFS distances from `start` (up to JOIN_HORIZON steps), not re-entering
+        the decision itself. Labels are crossed: whether a join behind a label
+        still counts as "the same scene" is decided by the region size."""
         dist = {start: 0}
         q = deque([start])
         while q:
             s = q.popleft()
-            if s == origin or self.stmts[s]["t"] == "Label":
+            if s == origin or dist[s] >= JOIN_HORIZON:
                 continue
             for e in self.succ.get(s, []):
                 if e.to not in dist:
@@ -342,47 +350,88 @@ class _Builder:
                     q.append(e.to)
         return dist
 
-    def _region(self, starts: list[str], join: str, origin: str) -> list[set[str]]:
-        """Statements of each branch strictly before the join point."""
-        regions = []
-        for start in starts:
-            region: set[str] = set()
-            q = deque([start])
-            seen = {start}
-            while q:
-                s = q.popleft()
-                if s == join or s == origin or self.stmts[s]["t"] == "Label":
-                    continue
-                region.add(s)
-                for e in self.succ.get(s, []):
-                    if e.to not in seen:
-                        seen.add(e.to)
-                        q.append(e.to)
-            regions.append(region)
-        return regions
+    def _lead_in(self, origin: str) -> set[str]:
+        """The decision plus the straight run leading into it (its label, a
+        scene, ...): loops that come back there have returned to the decision."""
+        out = {origin}
+        cur = origin
+        while True:
+            ps = self.pred.get(cur, [])
+            if len(ps) != 1 or len(self.succ.get(ps[0], [])) != 1 or ps[0] in out:
+                return out
+            cur = ps[0]
+            out.add(cur)
+
+    def _region(self, start: str, join: str, stop: set[str]) -> set[str] | None:
+        """Statements of a branch strictly before the join point, or None when
+        some path never gets there: it ends (return / end of game) or runs
+        past JOIN_HORIZON statements. Paths back to the decision are fine."""
+        region: set[str] = set()
+        q = deque([start])
+        seen = {start}
+        while q:
+            s = q.popleft()
+            if s == join or s in stop:
+                continue
+            region.add(s)
+            if len(region) > JOIN_HORIZON:
+                return None
+            nxt = self.succ.get(s, [])
+            if not nxt:
+                return None
+            for e in nxt:
+                if e.to not in seen:
+                    seen.add(e.to)
+                    q.append(e.to)
+        return region
+
+    def _lines(self, region: set[str]) -> int:
+        return sum(1 for s in region if self.stmts[s]["t"] in SAY_TYPES)
 
     def classify_decisions(self) -> None:
         """A decision is *flavor* iff all its branches converge on a common
-        statement before reaching any label (so they lead to the same next
-        label); the convergence point is the join."""
+        statement (the join) - within the decision's own label, or across labels
+        when every branch stays short. Retry loops back to the decision count as
+        converging, since the decision itself is never re-entered."""
         self.decisions: dict[str, dict[str, Any]] = {}
+        self.pred: dict[str, list[str]] = defaultdict(list)
+        for a, edges in self.succ.items():
+            for e in edges:
+                self.pred[e.to].append(a)
 
         for sid in self.reachable:
             out = self.succ.get(sid, [])
             if len(out) < 2:
                 continue
             dists = [self._bounded_dist(e.to, sid) for e in out]
-            common = set(dists[0]).intersection(*dists[1:])
+            # Branches that can loop back to the decision (ask-everything menus,
+            # "not enough affection, choose again") do not pin the join down;
+            # _region checks that each of their paths does reach it or loops.
+            pinning = [d for d in dists if sid not in d] or dists
+            common = set(pinning[0]).intersection(*pinning[1:])
             common.discard(sid)
+            # Prefer points every branch reaches; pure ask-loops reach nothing
+            # outside themselves, so the rest are still tried after those.
+            candidates = sorted(common, key=lambda c: (
+                sum(c not in d for d in dists), max(d[c] for d in pinning), sum(d[c] for d in pinning), c))
+
             join = None
-            if common:
-                join = min(common, key=lambda c: (max(d[c] for d in dists), sum(d[c] for d in dists), c))
+            regions: list[set[str]] = [set() for _ in out]
+            lead_in = self._lead_in(sid)
+            for cand in candidates[:JOIN_CANDIDATES]:
+                regs = [self._region(e.to, cand, lead_in) for e in out]
+                if any(r is None for r in regs):
+                    continue
+                # Branches that pass through labels before rejoining are only
+                # "the same scene" while they stay short; long label routes
+                # that merge later (chapter ends) are real story branches.
+                crosses = any(self.stmts[r]["t"] == "Label" for reg in regs for r in reg)
+                if crosses and max(self._lines(reg) for reg in regs) > LABEL_FOLD_MAX_LINES:
+                    break
+                join, regions = cand, regs
+                break
 
             branches = []
-            if join is not None:
-                regions = self._region([e.to for e in out], join, sid)
-            else:
-                regions = [set() for _ in out]
             for e, region in zip(out, regions):
                 branches.append({"edge": e, "region": region})
 
@@ -475,11 +524,31 @@ class _Builder:
             for x in chain:
                 self.chain_of[x] = s
 
+        # Long linear runs are still split at label boundaries once a node holds
+        # NODE_SOFT_LINES lines, so one card never swallows several scenes.
+        for s, chain in list(self.chains.items()):
+            head, part, acc = s, [], 0
+            for x in chain:
+                if part and acc >= NODE_SOFT_LINES and self.stmts[x]["t"] == "Label":
+                    self.chains[head] = part
+                    head, part, acc = x, [], 0
+                part.append(x)
+                acc += self._weight(x)
+                self.chain_of[x] = head
+            self.chains[head] = part
+
         # Cycles with no entry point (should not happen with roots) -> make starts.
         for s in fsucc:
             if s not in self.chain_of:
                 self.chains[s] = [s]
                 self.chain_of[s] = s
+
+    def _weight(self, sid: str) -> int:
+        """Lines a statement stands for on the folded graph (a flavor decision
+        carries the dialogue of all its branches)."""
+        if sid in self.flavor:
+            return self._lines(self.flavor[sid]["region"])
+        return 1 if self.stmts[sid]["t"] in SAY_TYPES else 0
 
     # -------------------------------------------------------- 4. content
 

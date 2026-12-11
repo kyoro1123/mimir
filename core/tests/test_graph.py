@@ -98,3 +98,65 @@ def test_statement_to_node_covers_folded_statements():
     g = build(stmts, ["start"])
     assert g.stmt_to_node["a1"] == "start"
     assert g.stmt_to_node["after"] == "start"
+
+
+def iff(entries, n=None):
+    return {"t": "If", "f": "game/t.rpy", "l": 1, "n": n,
+            "entries": [{"cond": c, "b": b} for c, b in entries]}
+
+
+def test_menu_whose_branches_rejoin_at_next_label_is_flavor():
+    # Short scenes in their own labels, all falling into `end`: one node.
+    stmts = {
+        "start": label("m"),
+        "m": menu([("Amina", "ja"), ("Kim", "jk")]),
+        "ja": jump("amina"), "jk": jump("kim"),
+        "amina": label("sa"), "sa": say("je", "amina"), "kim": label("sk"), "sk": say("je2", "kim"),
+        "je": jump("end"), "je2": jump("end"),
+        "end": label("se"), "se": say("r"), "r": ret(),
+    }
+    g = build(stmts, ["start", "amina", "kim", "end"])
+    assert list(g.nodes) == ["start"]
+
+
+def test_retry_loop_back_to_menu_is_flavor():
+    # "Not enough affection - choose again" jumps back to the menu label.
+    stmts = {
+        "start": label("s0"), "s0": say("pick"),
+        "pick": label("m"),
+        "m": menu([("Amina", "if"), ("Rock", "rock")], n="end"),
+        "if": iff([("bond >= 6", "yes"), ("True", "no")], n="end"),
+        "yes": say("end", "deal"), "no": say("back", "hell no"), "back": jump("pick"),
+        "rock": say("end", "rock"),
+        "end": label("se"), "se": say("r"), "r": ret(),
+    }
+    g = build(stmts, ["start", "pick", "end"])
+    assert list(g.nodes) == ["start"]
+
+
+def test_ask_everything_loop_is_flavor():
+    stmts = {
+        "start": label("ask"),
+        "ask": menu([("Who?", "q1"), ("Why?", "q2"), ("Done.", "done")]),
+        "q1": say("b1", "someone"), "b1": jump("start"),
+        "q2": say("b2", "because"), "b2": jump("start"),
+        "done": say("r", "bye"), "r": ret(),
+    }
+    g = build(stmts, ["start"])
+    assert list(g.nodes) == ["start"]
+    assert g.nodes["start"].lines == 3
+
+
+def test_long_label_routes_that_merge_later_stay_branches():
+    long_a = {f"a{i}": say(f"a{i+1}") for i in range(90)}
+    long_a["a90"] = jump("end")
+    stmts = {
+        "start": label("m"),
+        "m": menu([("Route A", "ja"), ("Route B", "jb")]),
+        "ja": jump("route_a"), "jb": jump("route_b"),
+        "route_a": label("a0"), **long_a,
+        "route_b": label("sb"), "sb": say("jbe"), "jbe": jump("end"),
+        "end": label("se"), "se": say("r"), "r": ret(),
+    }
+    g = build(stmts, ["start", "route_a", "route_b", "end"])
+    assert {"start", "route_a", "route_b", "end"} <= set(g.nodes)
