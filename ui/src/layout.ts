@@ -22,7 +22,9 @@ const GROUP_PAD_TOP = 44;
 
 export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
-export type Layout = { positions: Positions; groups: Group[] };
+/** Reading order (index in Core's node list): an edge to a lower rank is a back edge. */
+export type Rank = Record<string, number>;
+export type Layout = { positions: Positions; groups: Group[]; rank: Rank };
 
 const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared"]);
 
@@ -60,11 +62,11 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
   // An edge lives in the lowest container holding both ends.
   const rootEdges: ElkExtendedEdge[] = [];
   const seen = new Set<string>();
-  const rank = new Map(nodes.map((n, i) => [n.key, i]));
+  const rank: Rank = Object.fromEntries(nodes.map((n, i) => [n.key, i]));
   for (const n of nodes)
     for (const e of n.out) {
       if (!e.to || !keys.has(e.to) || e.to === n.key || !LAYOUT_KINDS.has(e.kind)) continue;
-      if (rank.get(e.to)! < rank.get(n.key)!) continue; // back edge: drawn, not laid out
+      if (rank[e.to] < rank[n.key]) continue; // back edge: drawn, not laid out
       const id = `${n.key}->${e.to}`;
       if (seen.has(id)) continue;
       seen.add(id);
@@ -108,5 +110,5 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
       positions[c.id] = { x, y };
     }
   }
-  return { positions, groups: outGroups };
+  return { positions, groups: outGroups, rank };
 }
