@@ -40,7 +40,7 @@ import renpy
 
 R = renpy.exports
 
-AGENT_VERSION = "0.1.0"  # bump when the export changes: Core re-exports
+AGENT_VERSION = "0.1.1"  # bump when the export changes: Core re-exports
 PROTOCOL = 1
 DEFAULT_PORT = 47800
 UNDO_SLOT = "_mimir-undo"
@@ -194,9 +194,11 @@ def _is_init(node):
 
 def _collect_excluded(namemap):
     """Nodes outside the story flow (init-time code, per-language translation
-    blocks), plus the `default` statements we want to keep as metadata."""
+    blocks), the init statements themselves, and the `default` statements we
+    keep as metadata."""
     ast = renpy.ast
     excluded = set()
+    inits = []
     defaults = []
     Default = getattr(ast, "Default", None)
 
@@ -213,10 +215,11 @@ def _collect_excluded(namemap):
         if id(node) in excluded:
             continue
         if _is_init(node):
+            inits.append(node)
             node.get_children(add)
         elif isinstance(node, ast.Translate) and node.language is not None:
             node.get_children(add)
-    return excluded, defaults
+    return excluded, inits, defaults
 
 
 def _resolve_image(d, depth=0):
@@ -288,7 +291,7 @@ def _screen_targets():
 def build_export():
     t0 = time.time()
     namemap = renpy.game.script.namemap
-    excluded, defaults = _collect_excluded(namemap)
+    excluded, inits, defaults = _collect_excluded(namemap)
 
     stmts = {}
     labels = {}
@@ -301,6 +304,18 @@ def build_export():
         stmts[s] = _export_node(node)
         if isinstance(node, renpy.ast.Label):
             labels[text_type(node.name)] = s
+
+    # An init statement written inside the story (a `define` or `default`
+    # between two lines of dialogue) is chained into the flow; at run time it
+    # does nothing and continues. Export it as a step, or the chain breaks.
+    chained = set(id(getattr(n, "next", None)) for n in namemap.values())
+    for node in inits:
+        if id(node) in chained and not _is_engine_file(getattr(node, "filename", "")):
+            stmts[nid(node)] = {
+                "t": type(node).__name__, "init": True,
+                "f": getattr(node, "filename", None), "l": getattr(node, "linenumber", None),
+                "n": nid(getattr(node, "next", None)),
+            }
 
     images = {}
     for key, disp in list(renpy.display.image.images.items()):

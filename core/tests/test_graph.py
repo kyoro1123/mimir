@@ -180,3 +180,15 @@ def test_long_label_routes_that_merge_later_stay_branches():
     }
     g = build(stmts, ["start", "route_a", "route_b", "end"])
     assert {"start", "route_a", "route_b", "end"} <= set(g.nodes)
+
+
+def test_init_statement_inside_the_story_is_a_step():
+    # `default x = 0` between two lines: the agent exports it as a pass-through step.
+    stmts = {
+        "start": label("s1"), "s1": say("d"),
+        "d": {"t": "Default", "init": True, "f": "game/t.rpy", "l": 1, "n": "next"},
+        "next": label("s2"), "s2": say("r"), "r": ret(),
+    }
+    g = build(stmts, ["start", "next"])
+    assert [e["to"] for e in g.nodes["start"].out] == ["next"]
+    assert g.nodes["next"].root is None  # reached, not an orphan
