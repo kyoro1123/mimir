@@ -76,7 +76,8 @@ class Node:
     root: str | None = None  # "start" | "orphan" | "shared" | None
     lines: int = 0
     loop: bool = False  # flow comes back to this label (retry / hub loops)
-    file: str | None = None  # source file of the label
+    file: str | None = None  # source position of the label
+    line: int | None = None
     group: str | None = None  # scene group id (groups.py)
     choices: int = 0  # in-node (flavor) menus
     key_choices: int = 0  # ... whose effects are tested by a condition elsewhere
@@ -85,7 +86,7 @@ class Node:
         return {
             "key": self.key, "title": self.title, "labels": self.labels, "root": self.root,
             "lines": self.lines, "loop": self.loop, "choices": self.choices,
-            "key_choices": self.key_choices, "file": self.file, "group": self.group,
+            "key_choices": self.key_choices, "file": self.file, "line": self.line, "group": self.group,
             "cover": self.cover, "media": self.media, "out": self.out,
         }
 
@@ -654,7 +655,8 @@ class _Builder:
             nodes[head] = Node(
                 key=key, title=pretty_title(key), labels=labels, stmts=members, beats=beats,
                 media=media, cover=media[0] if media else None,
-                root=self.root_kind.get(head), lines=lines, file=self.stmts[head].get("f"),
+                root=self.root_kind.get(head), lines=lines,
+                file=self.stmts[head].get("f"), line=self.stmts[head].get("l"),
             )
 
         def node_of(sid: str) -> str | None:

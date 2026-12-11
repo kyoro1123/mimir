@@ -1,11 +1,13 @@
 // Global layered layout with ELK, computed once per graph in a web worker.
 //
-// Scene groups (clustered by Core from names, flow and source files) are laid
-// out as compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so related
-// scenes - minigame outcomes, a conversation's branches - stay together in a
-// titled frame instead of being scattered over the canvas. Flow edges and shared-scene calls shape the
-// layout; weak annotations (ref / learned) are drawn on top without moving
-// anything, so positions stay stable as the player learns new edges.
+// Scene groups (runs of related labels in one source file, from Core) are
+// laid out as compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a
+// scene - minigame outcomes, a conversation's branches - stays together in a
+// titled frame.
+//
+// Flow edges and shared-scene calls shape the layout; weak annotations (ref /
+// learned) are drawn on top without moving anything, so positions stay
+// stable as the player learns new edges.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";

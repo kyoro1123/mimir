@@ -19,7 +19,8 @@ export type StoryNode = {
   choices: number;
   key_choices: number;
   file: string | null;
-  /** Scene group id (Core clusters related labels by name, flow and file). */
+  line: number | null;
+  /** Scene group id: a contiguous run of related labels in one source file. */
   group: string | null;
   cover: Media | null;
   media: Media[];

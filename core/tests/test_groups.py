@@ -1,64 +1,50 @@
-"""Scene grouping: names, flow and local labels; graceful without names."""
+"""Scene groups: contiguous runs of related labels in a source file."""
 
+import mimir_core.groups as groups
 from mimir_core.graph import Node, StoryGraph
-from mimir_core.groups import assign_groups, tokens
+from mimir_core.groups import assign_groups
 
 
-def graph(spec: dict[str, list[str]], files: dict[str, str] | None = None) -> StoryGraph:
+def graph(spec: dict[str, list[str]], file_of=lambda k: "script.rpy") -> StoryGraph:
+    """Labels in `spec` order are written top to bottom in their file."""
     nodes = {
-        k: Node(key=k, title=k, labels=[k], stmts=[], lines=10, file=(files or {}).get(k),
+        k: Node(key=k, title=k.replace("_", " "), labels=[k], stmts=[], lines=10, file=file_of(k), line=i * 10,
                 out=[{"to": t, "kind": "jump", "text": None, "cond": None} for t in outs])
-        for k, outs in spec.items()
+        for i, (k, outs) in enumerate(spec.items())
     }
     return StoryGraph(nodes=nodes, stmt_to_node={}, roots=[], stats={})
 
 
-def groups_of(g: StoryGraph) -> set[frozenset[str]]:
-    return {frozenset(x["keys"]) for x in g.groups}
+def group_of(g: StoryGraph) -> dict[str, str | None]:
+    return {k: n.group for k, n in g.nodes.items()}
 
 
-def test_tokens_keep_version_tags_and_split_words():
-    assert tokens("v02_range_civ") == ["v02", "range", "civ"]
-    assert tokens("day1_morning") == ["day", "1", "morning"]
-    assert tokens("chapter_1.morning") == ["chapter", "1", "morning"]
-    assert tokens("kimHouse") == ["kim", "house"]
-
-
-def test_outcomes_of_one_scene_group_together():
-    g = graph({
-        "intro": ["range"],
-        "range": ["range_win", "range_loss", "range_draw"],
-        "range_win": ["dinner"], "range_loss": ["dinner"], "range_draw": ["dinner"],
-        "dinner": ["dinner_kim", "dinner_liv"], "dinner_kim": [], "dinner_liv": [],
-    })
+def test_names_play_no_part():
+    # A scene of meaningless names: a choice with three outcomes that rejoin.
+    g = graph({"qx": ["a7", "zz", "k2"], "a7": ["m0"], "zz": ["m0"], "k2": ["m0"], "m0": []})
     assign_groups(g)
-    group = {k: n.group for k, n in g.nodes.items()}
-    assert group["range"] and len({group[k] for k in ("range", "range_win", "range_loss", "range_draw")}) == 1
-    assert group["dinner"] and group["dinner"] == group["dinner_kim"] == group["dinner_liv"]
-    assert group["dinner"] != group["range"]
+    assert len({n.group for n in g.nodes.values()}) == 1 and g.groups[0]["title"] == "qx"
 
 
-def test_group_title_is_common_prefix():
-    g = graph({"v02_calls_mars_a": ["v02_calls_mars_b"], "v02_calls_mars_b": [], "other": []})
+def test_unrelated_neighbours_start_a_new_scene():
+    g = graph({"a": ["b"], "b": [], "c": ["d"], "d": []})
     assign_groups(g)
-    assert [x["title"] for x in g.groups] == ["v02 calls mars"]
+    grp = group_of(g)
+    assert grp["a"] == grp["b"] and grp["c"] == grp["d"] and grp["a"] != grp["c"]
 
 
-def test_local_labels_join_their_parent():
-    g = graph({"day_1": [], "day_1.morning": [], "day_1.night": [], "zebra": []})
-    assign_groups(g)
-    assert frozenset({"day_1", "day_1.morning", "day_1.night"}) in groups_of(g)
-
-
-def test_meaningless_names_fall_back_to_flow():
-    # Cryptic names share nothing; the weights move to flow.
-    g = graph({"qx": ["jw"], "jw": ["pz"], "pz": [], "aa1": ["bb2"], "bb2": []})
-    stats = assign_groups(g)
-    assert stats["weights"]["name"] == 0
-    assert g.nodes["qx"].group == g.nodes["jw"].group
-
-
-def test_unrelated_labels_stay_apart():
-    g = graph({"beach": [], "office": [], "spaceship": []})
+def test_scenes_do_not_cross_files():
+    g = graph({"a": ["b"], "b": []}, file_of=lambda k: f"{k}.rpy")
     assign_groups(g)
     assert g.groups == []
+
+
+def test_long_runs_split_at_the_weakest_link(monkeypatch):
+    monkeypatch.setattr(groups, "MAX_GROUP", 4)
+    # Two tight scenes (a choice and its outcomes) joined by a single jump.
+    g = graph({
+        "s1": ["s1a", "s1b"], "s1a": ["s1end"], "s1b": ["s1end"], "s1end": ["s2"],
+        "s2": ["s2a", "s2b"], "s2a": ["s2end"], "s2b": ["s2end"], "s2end": [],
+    })
+    assign_groups(g)
+    assert [x["keys"] for x in g.groups] == [["s1", "s1a", "s1b", "s1end"], ["s2", "s2a", "s2b", "s2end"]]
