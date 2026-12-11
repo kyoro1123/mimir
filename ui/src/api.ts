@@ -18,12 +18,15 @@ export type StoryNode = {
   loop: boolean;
   choices: number;
   key_choices: number;
-  /** Source file: labels of one file form a scene group. */
+  file: string | null;
+  /** Scene group id (Core clusters related labels by name, flow and file). */
   group: string | null;
   cover: Media | null;
   media: Media[];
   out: OutEdge[];
 };
+
+export type SceneGroup = { id: string; title: string; keys: string[] };
 
 export type Beat =
   | { type: "say"; who: string | null; what: string }
@@ -50,6 +53,7 @@ export type GraphResponse =
       game: { name: string | null; version: string | null; renpy: string | null };
       stats: Record<string, unknown>;
       nodes: StoryNode[];
+      groups: SceneGroup[];
       roots: string[];
       visited: string[];
       snapshots: string[];

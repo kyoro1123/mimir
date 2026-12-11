@@ -9,6 +9,7 @@ from collections import Counter
 
 from .export import load_export
 from .graph import build_graph
+from .groups import assign_groups
 from .impact import annotate_impact
 from .simplify import simplify
 
@@ -19,6 +20,7 @@ def cmd_graph(args: argparse.Namespace) -> None:
     if not args.raw:
         simplify(g)
         annotate_impact(g, ex)
+        assign_groups(g)
     print(json.dumps(g.stats, indent=2, ensure_ascii=False))
 
     nodes = list(g.nodes.values())

@@ -60,7 +60,7 @@ export const useStore = create<State>((set, get) => ({
     }
     const nodes: Record<string, StoryNode> = {};
     for (const n of g.nodes) nodes[n.key] = n;
-    const { positions, groups } = await layoutGraph(g.nodes);
+    const { positions, groups } = await layoutGraph(g.nodes, g.groups);
     set({
       loading: false,
       game: g.game,

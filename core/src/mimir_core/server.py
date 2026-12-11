@@ -194,6 +194,7 @@ def create_app(project: Project, ui_dist: Path | None = None) -> FastAPI:
             "game": {"name": game.get("name"), "version": game.get("version"), "renpy": game.get("renpy")},
             "stats": g.stats,
             "nodes": [n.to_json() for n in g.nodes.values()],
+            "groups": g.groups,
             "roots": g.roots,
             "visited": sorted(live.visited),
             "snapshots": project.meta["snapshots"],

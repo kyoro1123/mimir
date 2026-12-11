@@ -1,15 +1,15 @@
 // Global layered layout with ELK, computed once per graph in a web worker.
 //
-// Labels from the same source file form a scene group: a frame laid out as one
-// compound node (ELK hierarchyHandling INCLUDE_CHILDREN), so related scenes -
-// minigame outcomes, a conversation's branches - stay together instead of being
-// scattered over the canvas. Flow edges and shared-scene calls shape the
+// Scene groups (clustered by Core from names, flow and source files) are laid
+// out as compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so related
+// scenes - minigame outcomes, a conversation's branches - stay together in a
+// titled frame instead of being scattered over the canvas. Flow edges and shared-scene calls shape the
 // layout; weak annotations (ref / learned) are drawn on top without moving
 // anything, so positions stay stable as the player learns new edges.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
-import type { StoryNode } from "./api";
+import type { SceneGroup, StoryNode } from "./api";
 
 export const NODE_W = 220;
 export const NODE_H = 168;
@@ -23,19 +23,11 @@ const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dyn
 
 const elk = new ELK({ workerUrl: elkWorkerUrl });
 
-export function groupTitle(file: string): string {
-  const base = file.split("/").pop() ?? file;
-  return base.replace(/\.rpy$/, "").replace(/_/g, " ");
-}
-
-export async function layoutGraph(nodes: StoryNode[]): Promise<Layout> {
+export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[]): Promise<Layout> {
   const keys = new Set(nodes.map((n) => n.key));
-
-  // Scene groups: files with at least two labels in the graph.
-  const byFile = new Map<string, string[]>();
-  for (const n of nodes) if (n.group) byFile.set(n.group, [...(byFile.get(n.group) ?? []), n.key]);
+  const titles = new Map(sceneGroups.map((g) => ["g:" + g.id, g.title]));
   const groupOf = new Map<string, string>();
-  for (const [file, ks] of byFile) if (ks.length > 1) ks.forEach((k) => groupOf.set(k, "g:" + file));
+  for (const n of nodes) if (n.group) groupOf.set(n.key, "g:" + n.group);
 
   const leaf = (n: StoryNode): ElkNode => ({ id: n.key, width: NODE_W, height: NODE_H });
   const groups = new Map<string, ElkNode>();
@@ -104,7 +96,7 @@ export async function layoutGraph(nodes: StoryNode[]): Promise<Layout> {
         positions[k.id] = { x: x + (k.x ?? 0), y: y + (k.y ?? 0) };
         ks.push(k.id);
       }
-      outGroups.push({ id: c.id, title: groupTitle(c.id.slice(2)), x, y, w: c.width ?? 0, h: c.height ?? 0, keys: ks });
+      outGroups.push({ id: c.id, title: titles.get(c.id) ?? "", x, y, w: c.width ?? 0, h: c.height ?? 0, keys: ks });
     } else {
       positions[c.id] = { x, y };
     }

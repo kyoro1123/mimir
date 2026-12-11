@@ -18,6 +18,7 @@ from typing import Any
 
 from .export import Export, load_export, loads_export
 from .graph import StoryGraph, build_graph
+from .groups import assign_groups
 from .impact import annotate_impact
 from .simplify import simplify
 
@@ -131,6 +132,7 @@ class Project:
         g = build_graph(self.export)
         simplify(g)
         annotate_impact(g, self.export)
+        assign_groups(g)
         self.graph = g
         self._apply_learned()
 

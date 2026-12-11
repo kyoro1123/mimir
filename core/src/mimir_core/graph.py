@@ -68,7 +68,8 @@ class Node:
     root: str | None = None  # "start" | "orphan" | "shared" | None
     lines: int = 0
     loop: bool = False  # a collapsed loop (ask-loop, scene loop, small hub)
-    group: str | None = None  # source file of the label: the scene it belongs to
+    file: str | None = None  # source file of the label
+    group: str | None = None  # scene group id (groups.py)
     choices: int = 0  # in-node (flavor) menus
     key_choices: int = 0  # ... whose effects are tested by a condition elsewhere
 
@@ -76,7 +77,7 @@ class Node:
         return {
             "key": self.key, "title": self.title, "labels": self.labels, "root": self.root,
             "lines": self.lines, "loop": self.loop, "choices": self.choices,
-            "key_choices": self.key_choices, "group": self.group, "cover": self.cover, "media": self.media,
+            "key_choices": self.key_choices, "file": self.file, "group": self.group, "cover": self.cover, "media": self.media,
             "out": self.out,
         }
 
@@ -87,10 +88,12 @@ class StoryGraph:
     stmt_to_node: dict[str, str]
     roots: list[str]
     stats: dict[str, Any]
+    groups: list[dict[str, Any]] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         return {
             "nodes": [n.to_json() for n in self.nodes.values()],
+            "groups": self.groups,
             "roots": self.roots,
             "stats": self.stats,
         }
@@ -653,7 +656,7 @@ class _Builder:
             nodes[head] = Node(
                 key=key, title=pretty_title(key), labels=labels, stmts=members, beats=beats,
                 media=media, cover=media[0] if media else None,
-                root=self.root_kind.get(head), lines=lines, group=self.stmts[head].get("f"),
+                root=self.root_kind.get(head), lines=lines, file=self.stmts[head].get("f"),
             )
 
         def node_of(sid: str) -> str | None:
@@ -741,7 +744,6 @@ class _Builder:
             "edges": sum(len(n.out) for n in by_key.values()),
             "roots": {k: sum(1 for v in self.root_kind.values() if v == k) for k in ("start", "shared", "orphan")},
             "nodes_with_cover": sum(1 for n in by_key.values() if n.cover),
-            "groups": len({n.group for n in by_key.values()}),
         }
         return StoryGraph(nodes=by_key, stmt_to_node=stmt_to_node, roots=roots, stats=stats)
 
