@@ -1,0 +1,109 @@
+// Types and calls for the Mimir Core API.
+
+export type Media = { name: string; kind: "image" | "movie"; file: string; scene?: boolean; inherited?: boolean };
+
+export type OutEdge = {
+  to: string | null;
+  kind: "seq" | "jump" | "choice" | "condition" | "call" | "dynamic" | "ref" | "shared" | "learned";
+  text: string | null;
+  cond: string | null;
+};
+
+export type StoryNode = {
+  key: string;
+  title: string;
+  labels: string[];
+  root: "start" | "orphan" | "shared" | null;
+  lines: number;
+  loop: boolean;
+  cover: Media | null;
+  media: Media[];
+  out: OutEdge[];
+};
+
+export type Beat =
+  | { type: "say"; who: string | null; what: string }
+  | ({ type: "visual" } & Media)
+  | { type: "choice" | "branch"; items: { text: string | null; cond: string | null; effects: string[]; lines: number }[] }
+  | { type: "call"; label: string };
+
+export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
+
+export type Status = {
+  connected: boolean;
+  status: "waiting" | "exporting" | "ready";
+  current: string | null;
+  main_menu: boolean;
+  tainted: boolean;
+};
+
+export type GraphResponse =
+  | ({ ready: false } & Status)
+  | ({
+      ready: true;
+      game: { name: string | null; version: string | null; renpy: string | null };
+      stats: Record<string, unknown>;
+      nodes: StoryNode[];
+      roots: string[];
+      visited: string[];
+      snapshots: string[];
+    } & Status);
+
+export type LiveMsg =
+  | ({ type: "status" } & Status)
+  | { type: "pos"; key: string | null }
+  | { type: "visited"; keys: string[] }
+  | { type: "edge"; from: string; to: string }
+  | { type: "snapshot"; key: string }
+  | { type: "graph" }
+  | { type: "toast"; level: "error" | "info"; text: string };
+
+async function json<T>(r: Response): Promise<T> {
+  if (!r.ok) {
+    let msg = `${r.status}`;
+    try {
+      msg = (await r.json()).detail ?? msg;
+    } catch {
+      /* not json */
+    }
+    throw new Error(msg);
+  }
+  return r.json() as Promise<T>;
+}
+
+export const api = {
+  graph: () => fetch("/api/graph").then((r) => json<GraphResponse>(r)),
+  node: (key: string) => fetch(`/api/node/${encodeURIComponent(key)}`).then((r) => json<NodeDetail>(r)),
+  jump: (key: string, mode: "auto" | "direct" = "auto") =>
+    fetch("/api/jump", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, mode }),
+    }).then((r) => json<{ ok: boolean; via: "snapshot" | "direct" }>(r)),
+  undo: () => fetch("/api/undo", { method: "POST" }).then((r) => json<{ ok: boolean }>(r)),
+  launch: () => fetch("/api/launch", { method: "POST" }).then((r) => json<{ ok: boolean; exe: string }>(r)),
+};
+
+export function mediaUrl(file: string, w = 320): string {
+  return `/api/media?file=${encodeURIComponent(file)}&w=${w}`;
+}
+
+export function connectLive(onMsg: (m: LiveMsg) => void): () => void {
+  let ws: WebSocket | null = null;
+  let closed = false;
+  let timer: number | undefined;
+  const open = () => {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/api/live`);
+    ws.onmessage = (e) => onMsg(JSON.parse(e.data) as LiveMsg);
+    ws.onclose = () => {
+      if (!closed) timer = window.setTimeout(open, 2000);
+    };
+  };
+  open();
+  return () => {
+    closed = true;
+    window.clearTimeout(timer);
+    ws?.close();
+  };
+}

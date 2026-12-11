@@ -1,0 +1,118 @@
+import { create } from "zustand";
+import { api, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
+import { layoutGraph, type Positions } from "./layout";
+
+type Game = { name: string | null; version: string | null; renpy: string | null };
+
+type State = {
+  loading: boolean;
+  game: Game | null;
+  nodes: Record<string, StoryNode>;
+  positions: Positions | null;
+  visited: Set<string>;
+  snapshots: Set<string>;
+  status: Status;
+  selected: string | null;
+  follow: boolean;
+  /** Bumped to ask the canvas to center on `focusKey`. */
+  focusTick: number;
+  focusKey: string | null;
+  toast: { text: string; level: "error" | "info"; id: number } | null;
+
+  load: () => Promise<void>;
+  onLive: (m: LiveMsg) => void;
+  select: (key: string | null) => void;
+  focus: (key: string) => void;
+  setFollow: (on: boolean) => void;
+  notify: (text: string, level?: "error" | "info") => void;
+};
+
+const emptyStatus: Status = { connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
+
+export const useStore = create<State>((set, get) => ({
+  loading: true,
+  game: null,
+  nodes: {},
+  positions: null,
+  visited: new Set(),
+  snapshots: new Set(),
+  status: emptyStatus,
+  selected: null,
+  follow: true,
+  focusTick: 0,
+  focusKey: null,
+  toast: null,
+
+  load: async () => {
+    const g: GraphResponse = await api.graph();
+    const status: Status = {
+      connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, tainted: g.tainted,
+    };
+    if (!g.ready) {
+      set({ loading: false, status });
+      return;
+    }
+    const nodes: Record<string, StoryNode> = {};
+    for (const n of g.nodes) nodes[n.key] = n;
+    const positions = await layoutGraph(g.nodes);
+    set({
+      loading: false,
+      game: g.game,
+      nodes,
+      positions,
+      visited: new Set(g.visited),
+      snapshots: new Set(g.snapshots),
+      status,
+    });
+  },
+
+  onLive: (m) => {
+    switch (m.type) {
+      case "status": {
+        const { type: _t, ...status } = m;
+        const wasReady = get().positions !== null;
+        set({ status });
+        if (!wasReady && status.status === "ready") void get().load();
+        break;
+      }
+      case "pos":
+        set((s) => ({ status: { ...s.status, current: m.key } }));
+        break;
+      case "visited":
+        set((s) => {
+          const visited = new Set(s.visited);
+          m.keys.forEach((k) => visited.add(k));
+          return { visited };
+        });
+        break;
+      case "snapshot":
+        set((s) => ({ snapshots: new Set(s.snapshots).add(m.key) }));
+        break;
+      case "edge":
+        set((s) => {
+          const from = s.nodes[m.from];
+          if (!from || from.out.some((e) => e.to === m.to)) return {};
+          const updated = { ...from, out: [...from.out, { to: m.to, kind: "learned" as const, text: null, cond: null }] };
+          return { nodes: { ...s.nodes, [m.from]: updated } };
+        });
+        break;
+      case "graph":
+        void get().load();
+        break;
+      case "toast":
+        get().notify(m.text, m.level);
+        break;
+    }
+  },
+
+  select: (key) => set({ selected: key }),
+  focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
+  setFollow: (on) => set({ follow: on }),
+  notify: (text, level = "info") => {
+    const id = Date.now();
+    set({ toast: { text, level, id } });
+    window.setTimeout(() => {
+      if (get().toast?.id === id) set({ toast: null });
+    }, 4000);
+  },
+}));
