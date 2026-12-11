@@ -21,7 +21,7 @@ export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
 export type Layout = { positions: Positions; groups: Group[] };
 
-const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "shared"]);
+const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared"]);
 
 const elk = new ELK({ workerUrl: elkWorkerUrl });
 

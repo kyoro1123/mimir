@@ -15,7 +15,7 @@ import { SceneFrame, type FrameNode } from "./SceneFrame";
 import { useStore } from "./store";
 
 const nodeTypes = { card: NodeCard, scene: SceneFrame };
-const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "learned"]);
+const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "learned"]);
 const NEAR_HOPS = 2;
 
 /** Hop distance from `start` over flow edges, both directions, up to `max`. */
@@ -54,6 +54,8 @@ function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
       return { className: "e-choice" };
     case "condition":
       return { className: "e-condition" };
+    case "screen":
+      return { className: "e-screen" };
     case "dynamic":
       return { className: "e-dynamic" };
     case "ref":
@@ -142,7 +144,7 @@ export function Flow() {
           label: focusEdge && e.text ? truncate(e.text, 48) : undefined,
           labelBgPadding: [6, 3],
           labelBgBorderRadius: 4,
-          animated: n.key === current && (e.kind === "choice" || e.kind === "condition"),
+          animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
           markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
           style: far ? { opacity: 0.15 } : undefined,
           zIndex: focusEdge ? 10 : 0,

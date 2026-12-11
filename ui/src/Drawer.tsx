@@ -9,6 +9,7 @@ const KIND_LABEL: Record<string, string> = {
   seq: "继续",
   call: "调用",
   dynamic: "动态",
+  screen: "界面按钮",
   ref: "引用",
   shared: "共享场景",
   learned: "实际走过",

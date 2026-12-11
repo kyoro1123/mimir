@@ -4,7 +4,8 @@ export type Media = { name: string; kind: "image" | "movie"; file: string; scene
 
 export type OutEdge = {
   to: string | null;
-  kind: "seq" | "jump" | "choice" | "condition" | "call" | "dynamic" | "ref" | "shared" | "learned";
+  /** screen: a button of a called screen (map, custom menu) that jumps to the label. */
+  kind: "seq" | "jump" | "choice" | "condition" | "call" | "dynamic" | "screen" | "ref" | "shared" | "learned";
   text: string | null;
   cond: string | null;
 };

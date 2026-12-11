@@ -192,3 +192,20 @@ def test_init_statement_inside_the_story_is_a_step():
     g = build(stmts, ["start", "next"])
     assert [e["to"] for e in g.nodes["start"].out] == ["next"]
     assert g.nodes["next"].root is None  # reached, not an orphan
+
+
+def test_called_screen_buttons_are_branches():
+    # A map: `call screen town` whose buttons jump to two places.
+    stmts = {
+        "start": label("cs"),
+        "cs": {"t": "UserStatement", "f": "game/t.rpy", "l": 1, "n": None, "line": "call screen town with dissolve"},
+        "shop": label("s1"), "s1": say("r1"), "r1": ret(),
+        "park": label("s2"), "s2": say("r2"), "r2": ret(),
+    }
+    ex = export(stmts, ["start", "shop", "park"])
+    ex["screens"] = {"town": [{"action": "Jump", "target": "shop"}, {"action": "Jump", "target": "park"}],
+                     "hud": [{"action": "Jump", "target": "park"}]}
+    g = build_graph(ex)
+    simplify(g)
+    assert {(e["to"], e["kind"]) for e in g.nodes["start"].out} == {("shop", "screen"), ("park", "screen")}
+    assert g.nodes["shop"].root is None and g.nodes["park"].root is None

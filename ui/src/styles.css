@@ -9,6 +9,7 @@
   --current: #f5b942;
   --choice: #8ab4f8;
   --condition: #d4a72c;
+  --screen: #4fc1c9;
   --learned: #4cc38a;
   color-scheme: dark;
   font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -124,6 +125,7 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .react-flow__edge-path { stroke: #4b5263; stroke-width: 1.6; }
 .e-choice .react-flow__edge-path { stroke: var(--choice); stroke-width: 2; }
 .e-condition .react-flow__edge-path { stroke: var(--condition); stroke-dasharray: 6 4; }
+.e-screen .react-flow__edge-path { stroke: var(--screen); stroke-width: 2; stroke-dasharray: 2 4; }
 .e-dynamic .react-flow__edge-path { stroke: #9b7bd4; stroke-dasharray: 2 4; }
 .e-ref .react-flow__edge-path { stroke: #666; stroke-dasharray: 2 5; stroke-width: 1; }
 .e-shared .react-flow__edge-path { stroke: #7a7f8c; stroke-dasharray: 4 4; stroke-width: 1; }
@@ -150,6 +152,7 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .kind { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); flex: none; }
 .kind-choice { color: var(--choice); }
 .kind-condition { color: var(--condition); }
+.kind-screen { color: var(--screen); }
 .kind-learned { color: var(--learned); }
 .out-text { flex: 1; }
 .out-target { color: var(--muted); font-size: 12px; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

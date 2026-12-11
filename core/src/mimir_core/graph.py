@@ -25,8 +25,9 @@ from typing import Any
 from .export import Export
 
 # Edge kinds that are story flow; "shared" (a scene called from several places)
-# and "ref" (a label named in code) are annotations on top of it.
-FLOW_KINDS = frozenset({"seq", "jump", "choice", "condition", "call", "dynamic"})
+# and "ref" (a label named in code) are annotations on top of it. "screen" is a
+# button of a called screen (a map, a custom menu) that jumps to a label.
+FLOW_KINDS = frozenset({"seq", "jump", "choice", "condition", "call", "dynamic", "screen"})
 # Statement types whose branches make a decision.
 DECISION_TYPES = {"Menu", "If", "While"}
 SAY_TYPES = {"Say", "TranslateSay"}
@@ -41,6 +42,9 @@ TECHNICAL_LABELS = {
 }
 
 RE_PY_JUMP = re.compile(r"""renpy\.jump\(\s*['"]([^'"]+)['"]""")
+# `call screen NAME` waits for the player; `show screen` (HUDs, phone buttons) does not.
+RE_CALL_SCREEN = re.compile(r"""^call\s+screen\s+(\w+)""")
+RE_PY_CALL_SCREEN = re.compile(r"""renpy\.call_screen\(\s*['"](\w+)['"]""")
 RE_STR = re.compile(r"""['"]([A-Za-z_][\w.]*)['"]""")
 RE_ASSIGN = re.compile(r"""^\s*(?:\$\s*)?([A-Za-z_][\w.]*)\s*(\+=|-=|=)\s*(.+?)\s*$""")
 RE_GALLERY = re.compile(r"^gallery__(?:\d+_)?[^_].*?__(?:\d+_)?(.+)$")
@@ -125,6 +129,11 @@ class _Builder:
         self.stmts: dict[str, dict[str, Any]] = ex["stmts"]
         self.labels: dict[str, str] = ex["labels"]
         self.images: dict[str, Any] = ex.get("images", {})
+        # Labels each screen's buttons jump to (Jump / Call / Start actions).
+        self.screen_targets: dict[str, list[str]] = {
+            name: [t["target"] for t in acts if t["action"] != "Replay"]
+            for name, acts in ex.get("screens", {}).items()
+        }
         self.dynamic_exits: set[str] = set()
         self.shared_refs: dict[str, list[str]] = defaultdict(list)  # call stmt -> callee label stmts
         self.string_refs: dict[str, list[str]] = defaultdict(list)  # python stmt -> label stmts named in it
@@ -242,6 +251,17 @@ class _Builder:
                 if n:
                     edges.append(Edge(n, "condition", text=f"not ({s.get('cond')})", cond=None))
             else:
+                screens = []
+                if t == "UserStatement":
+                    m = RE_CALL_SCREEN.match(s.get("line") or "")
+                    screens = [m.group(1)] if m else []
+                elif t == "Python":
+                    screens = RE_PY_CALL_SCREEN.findall(s.get("code") or "")
+                for name in screens:
+                    for target in self.screen_targets.get(name, []):
+                        tgt = self._label_stmt(target)
+                        if tgt and all(e.to != tgt for e in edges):
+                            edges.append(Edge(tgt, "screen", text=name))
                 if t == "Python":
                     code = s.get("code") or ""
                     jumped = set()
@@ -566,7 +586,7 @@ class _Builder:
 
     @staticmethod
     def _branch_ctx(ctx: Any, e: Edge, fanout: int) -> Any:
-        if fanout < 2 or e.kind not in ("choice", "condition"):
+        if fanout < 2 or e.kind not in ("choice", "condition", "screen"):
             return ctx
         text = e.text if not ctx or not ctx[1] else f"{ctx[1]} → {e.text}"
         return (e.kind, text, e.cond)
@@ -683,7 +703,7 @@ class _Builder:
                         continue
                     ctx = self._branch_ctx(self.ctx.get(sid), e, len(self.fsucc.get(sid, [])))
                     kind = e.kind
-                    if ctx and kind not in ("dynamic", "call"):
+                    if ctx and kind not in ("dynamic", "call", "screen"):
                         kind = ctx[0]
                     text, cond = (ctx[1], ctx[2]) if ctx else (e.text, e.cond)
                     if tgt in out:

@@ -146,8 +146,11 @@ Agent（game/zz_mimir.rpy · py2.7/py3 兼容 · 只用标准库）
 | `call X`，X 只有一处调用 | 直接内联 |
 | `call X`，X 有多处调用 | 作为共享节点挂在旁边（虚线），不打断调用方的主流程 |
 | `jump expression` | 生成一条"?"出口边 |
+| `call screen X`（地图、自制菜单） | 连到 X 里按钮的跳转目标（`Jump` / `Call` / `Start` 动作），作为"界面按钮"边。`show screen` 多半是常驻界面（手机按钮等），不连 |
+| 按数据生成按钮的界面（`call screen choice(data)`） | 暂不解析：目标藏在作者自定义的数据里，写法因游戏而异 |
+| 写在剧情中间的初始化语句（`define`、`default`） | Agent 导出为"什么也不做，继续往下走"的一步，避免剧情链断开 |
 | 技术性 label（`_*`、`splashscreen`、`main_menu`、`after_load` 等） | 隐藏 |
-| 从 `start` 不可达的 label（多为画廊回放） | 隐藏，UI 中只显示数量 |
+| 从 `start` 静态不可达的 label（画廊回放、按数据生成按钮的界面跳去的场景等） | 作为孤立入口（orphan）显示，可以直接跳转 |
 
 ### 3.4 节点数据
 
