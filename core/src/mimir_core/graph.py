@@ -97,6 +97,8 @@ class Node:
 
 @dataclass
 class StoryGraph:
+    # In reading order (breadth-first from the roots, `start` first): the UI
+    # lays out only edges that go forward in this order.
     nodes: dict[str, Node]
     stmt_to_node: dict[str, str]
     roots: list[str]

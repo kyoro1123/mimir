@@ -5,8 +5,11 @@
 // scene - minigame outcomes, a conversation's branches - stays together in a
 // titled frame.
 //
-// Flow edges and shared-scene calls shape the layout; weak annotations (ref /
-// learned) are drawn on top without moving anything, so positions stay
+// Only forward edges shape the layout: Core sends nodes in reading order, and
+// an edge back to an earlier node (a room returning to its map, a retry loop)
+// is drawn but does not pull its target up. ELK's own cycle breaking picks
+// such edges arbitrarily (a map's rooms ended up around it, not below).
+// Weak annotations (ref / learned) never shape it either, so positions stay
 // stable as the player learns new edges.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
@@ -57,9 +60,11 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
   // An edge lives in the lowest container holding both ends.
   const rootEdges: ElkExtendedEdge[] = [];
   const seen = new Set<string>();
+  const rank = new Map(nodes.map((n, i) => [n.key, i]));
   for (const n of nodes)
     for (const e of n.out) {
       if (!e.to || !keys.has(e.to) || e.to === n.key || !LAYOUT_KINDS.has(e.kind)) continue;
+      if (rank.get(e.to)! < rank.get(n.key)!) continue; // back edge: drawn, not laid out
       const id = `${n.key}->${e.to}`;
       if (seen.has(id)) continue;
       seen.add(id);
