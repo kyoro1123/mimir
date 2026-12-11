@@ -125,7 +125,6 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .react-flow__edge-path { stroke: #4b5263; stroke-width: 1.6; }
 .e-choice .react-flow__edge-path { stroke: var(--choice); stroke-width: 2; }
 .e-condition .react-flow__edge-path { stroke: var(--condition); stroke-dasharray: 6 4; }
-.react-flow__edge.e-back .react-flow__edge-path { stroke-width: 1; stroke-dasharray: 2 6; opacity: 0.35; }
 .e-screen .react-flow__edge-path { stroke: var(--screen); stroke-width: 2; stroke-dasharray: 2 4; }
 .e-dynamic .react-flow__edge-path { stroke: #9b7bd4; stroke-dasharray: 2 4; }
 .e-ref .react-flow__edge-path { stroke: #666; stroke-dasharray: 2 5; stroke-width: 1; }

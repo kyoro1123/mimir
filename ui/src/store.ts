@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
-import { layoutGraph, type Group, type Positions, type Rank } from "./layout";
+import { layoutGraph, type Group, type Positions } from "./layout";
 
 type Build = { name: string | null; version: string | null; renpy: string | null };
 
@@ -12,7 +12,6 @@ type State = {
   nodes: Record<string, StoryNode>;
   positions: Positions | null;
   groups: Group[];
-  rank: Rank;
   visited: Set<string>;
   snapshots: Set<string>;
   status: Status;
@@ -50,7 +49,6 @@ export const useStore = create<State>((set, get) => ({
   nodes: {},
   positions: null,
   groups: [],
-  rank: {},
   visited: new Set(),
   snapshots: new Set(),
   status: emptyStatus,
@@ -71,13 +69,13 @@ export const useStore = create<State>((set, get) => ({
     };
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
-      set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [], rank: {},
+      set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
         visited: new Set(), snapshots: new Set(), selected: null });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
     for (const n of g.nodes) nodes[n.key] = n;
-    const { positions, groups, rank } = await layoutGraph(g.nodes, g.groups);
+    const { positions, groups } = await layoutGraph(g.nodes, g.groups);
     if (gen !== loadGeneration) return;
     set({
       loading: false,
@@ -85,7 +83,6 @@ export const useStore = create<State>((set, get) => ({
       nodes,
       positions,
       groups,
-      rank,
       visited: new Set(g.visited),
       snapshots: new Set(g.snapshots),
       status,
@@ -142,7 +139,7 @@ export const useStore = create<State>((set, get) => ({
       case "game":
         // Another game was opened (or the open one removed): drop the old graph,
         // so the canvas remounts and fits the new one.
-        set({ loading: true, positions: null, nodes: {}, groups: [], rank: {}, selected: null, follow: true });
+        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, follow: true });
         void get().load();
         void get().loadLibrary();
         break;

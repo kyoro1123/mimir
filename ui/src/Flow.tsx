@@ -48,12 +48,7 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   return dist;
 }
 
-function edgeStyle(kind: OutEdge["kind"], quiet: boolean): Partial<Edge> {
-  const style = kindStyle(kind);
-  return quiet ? { ...style, className: `${style.className} e-back` } : style;
-}
-
-function kindStyle(kind: OutEdge["kind"]): Partial<Edge> {
+function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
   switch (kind) {
     case "choice":
       return { className: "e-choice" };
@@ -82,7 +77,6 @@ export function Flow() {
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
   const groups = useStore((s) => s.groups);
-  const rank = useStore((s) => s.rank);
   const visited = useStore((s) => s.visited);
   const snapshots = useStore((s) => s.snapshots);
   const current = useStore((s) => s.status.current);
@@ -138,11 +132,6 @@ export function Flow() {
       n.out.forEach((e, i) => {
         if (!e.to || !nodes[e.to]) return;
         const focusEdge = n.key === current || n.key === selected;
-        // Back edges (to an earlier scene: a room returning to its map, a retry)
-        // stay faint unless they touch the scene in focus, so the forward story
-        // reads clearly (VEIL: keep back edges apart from the forward flow).
-        const back = rank[e.to] < rank[n.key];
-        const quiet = back && !focusEdge && e.to !== current && e.to !== selected;
         const far =
           current !== null &&
           ((dist.get(n.key) ?? Infinity) > NEAR_HOPS || (dist.get(e.to) ?? Infinity) > NEAR_HOPS);
@@ -151,7 +140,7 @@ export function Flow() {
           source: n.key,
           target: e.to,
           type: "smoothstep",
-          ...edgeStyle(e.kind, quiet),
+          ...edgeStyle(e.kind),
           label: focusEdge && e.text ? truncate(e.text, 48) : undefined,
           labelBgPadding: [6, 3],
           labelBgBorderRadius: 4,
@@ -163,7 +152,7 @@ export function Flow() {
       });
     }
     return out;
-  }, [nodes, current, selected, dist, rank]);
+  }, [nodes, current, selected, dist]);
 
   // Center on a node with a short animation, keeping the user's zoom.
   const centerOn = useCallback(

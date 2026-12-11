@@ -209,13 +209,3 @@ def test_called_screen_buttons_are_branches():
     simplify(g)
     assert {(e["to"], e["kind"]) for e in g.nodes["start"].out} == {("shop", "screen"), ("park", "screen")}
     assert g.nodes["shop"].root is None and g.nodes["park"].root is None
-
-
-def test_nodes_come_in_reading_order():
-    # Declared out of order; reading order follows the flow from start.
-    stmts = {
-        "late": label("s3"), "s3": say("r3"), "r3": ret(),
-        "start": label("s1"), "s1": say("j1"), "j1": jump("mid"),
-        "mid": label("s2"), "s2": say("j2"), "j2": jump("late"),
-    }
-    assert list(build(stmts, ["late", "start", "mid"]).nodes) == ["start", "mid", "late"]

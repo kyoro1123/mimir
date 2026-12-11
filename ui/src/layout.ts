@@ -5,11 +5,8 @@
 // scene - minigame outcomes, a conversation's branches - stays together in a
 // titled frame.
 //
-// Only forward edges shape the layout: Core sends nodes in reading order, and
-// an edge back to an earlier node (a room returning to its map, a retry loop)
-// is drawn but does not pull its target up. ELK's own cycle breaking picks
-// such edges arbitrarily (a map's rooms ended up around it, not below).
-// Weak annotations (ref / learned) never shape it either, so positions stay
+// Flow edges and shared-scene calls shape the layout; weak annotations (ref /
+// learned) are drawn on top without moving anything, so positions stay
 // stable as the player learns new edges.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
@@ -22,9 +19,7 @@ const GROUP_PAD_TOP = 44;
 
 export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
-/** Reading order (index in Core's node list): an edge to a lower rank is a back edge. */
-export type Rank = Record<string, number>;
-export type Layout = { positions: Positions; groups: Group[]; rank: Rank };
+export type Layout = { positions: Positions; groups: Group[] };
 
 const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared"]);
 
@@ -62,11 +57,9 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
   // An edge lives in the lowest container holding both ends.
   const rootEdges: ElkExtendedEdge[] = [];
   const seen = new Set<string>();
-  const rank: Rank = Object.fromEntries(nodes.map((n, i) => [n.key, i]));
   for (const n of nodes)
     for (const e of n.out) {
       if (!e.to || !keys.has(e.to) || e.to === n.key || !LAYOUT_KINDS.has(e.kind)) continue;
-      if (rank[e.to] < rank[n.key]) continue; // back edge: drawn, not laid out
       const id = `${n.key}->${e.to}`;
       if (seen.has(id)) continue;
       seen.add(id);
@@ -110,5 +103,5 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
       positions[c.id] = { x, y };
     }
   }
-  return { positions, groups: outGroups, rank };
+  return { positions, groups: outGroups };
 }
