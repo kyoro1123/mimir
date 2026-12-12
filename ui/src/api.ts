@@ -53,7 +53,7 @@ export type VarChild = VarValue & { label: string; path: string | null };
 
 export type GameRef = { root: string; name: string };
 export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
-export type LibraryResponse = { current: string | null; games: GameEntry[]; uninstalled?: string[] };
+export type LibraryResponse = { current: string | null; games: GameEntry[] };
 
 export type Status = {
   game: GameRef | null;
@@ -61,7 +61,6 @@ export type Status = {
   status: "waiting" | "exporting" | "ready";
   current: string | null;
   main_menu: boolean;
-  tainted: boolean;
   /** Every menu choice can be picked, whatever its condition. */
   unlock: boolean;
 };

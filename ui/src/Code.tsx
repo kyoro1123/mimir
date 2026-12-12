@@ -45,8 +45,7 @@ function VarToken({ text }: { text: string }) {
       {at && (
         <span className="var-tip" style={at}>
           <code>{tip}</code>
-          {value?.saved === false && <span className="muted small">临时值：不在存档里，读档后重置</span>}
-          <span className="muted small">{pinned ? "点击在变量面板中查看" : "点击固定到变量面板，在那里修改"}</span>
+          {value?.saved === false && <span className="muted">临时，读档后重置</span>}
         </span>
       )}
     </span>

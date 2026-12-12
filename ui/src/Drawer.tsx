@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
+import { ChevronDown, ChevronRight, Play, Star, X } from "lucide-react";
 import { Code } from "./Code";
 import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
@@ -17,37 +18,32 @@ function stepsOf(e: OutEdge): Step[] {
   return e.cond ? [{ kind: "condition", text: null, cond: e.cond }] : [];
 }
 
-type State = "open" | "blocked" | "unknown" | "free";
+type State = "open" | "blocked" | "unknown";
 
-/** Can this way be taken right now, judging by the conditions on it? */
-function useWayState(conds: string[]): State {
-  const evals = useStore((s) => s.evals);
-  if (!conds.length) return "free";
-  const r = conds.map((c) => evals[c]);
-  return r.some((v) => v === false) ? "blocked" : r.every((v) => v === true) ? "open" : "unknown";
+/** Can this way be taken right now? A locked menu choice is open while the unlock helper is on. */
+function wayState(e: OutEdge, evals: Record<string, boolean | null>, unlock: boolean): State {
+  const steps = stepsOf(e);
+  const r = steps.flatMap((s) => (s.cond ? [evals[s.cond]] : []));
+  if (r.some((v) => v === false)) return unlock && steps.some((s) => s.kind === "choice" && s.cond) ? "open" : "blocked";
+  return r.every((v) => v === true) ? "open" : "unknown";
 }
 
-const STATE_TEXT: Record<State, string> = { open: "现在可以走", blocked: "现在走不了", unknown: "有条件", free: "" };
-
-/**
- * The conditions on a way, folded away: the code is the author's, not the
- * player's language, so it is there to look into, not to read first.
- */
+/** The conditions on a way, folded: the author's code is there to look into, not to read first. */
 function Conditions({ conds }: { conds: string[] }) {
   const evals = useStore((s) => s.evals);
   const [open, setOpen] = useState(false);
   if (!conds.length) return null;
+  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div className="conds">
-      <button className="link small" onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"} 条件（{conds.length}）
+      <button className="fold" onClick={() => setOpen((o) => !o)}>
+        {conds.length} 个条件
+        <Chevron size={12} />
       </button>
       {open &&
         conds.map((c, i) => (
           <div key={i} className="cond-line">
-            <span className={`check ${evals[c] === true ? "ok" : evals[c] === false ? "no" : ""}`}>
-              {evals[c] === true ? "✓" : evals[c] === false ? "✗" : "?"}
-            </span>
+            <span className={`check ${evals[c] === true ? "ok" : evals[c] === false ? "no" : ""}`} />
             <Code text={c} />
           </div>
         ))}
@@ -56,34 +52,23 @@ function Conditions({ conds }: { conds: string[] }) {
 }
 
 /** One way to a scene, in the author's words: the choices a player makes on it. */
-function Way({ e }: { e: OutEdge }) {
+function Way({ e, state }: { e: OutEdge; state: State }) {
   const steps = stepsOf(e);
   const conds = steps.flatMap((s) => (s.cond ? [s.cond] : []));
-  const state = useWayState(conds);
   const unlock = useStore((s) => s.status.unlock);
   const setUnlock = useStore((s) => s.setUnlock);
   const picks = steps.filter((s) => s.kind !== "condition" && s.text);
-  // A menu choice whose own condition fails: the unlock helper opens exactly this.
-  const lockedChoice = steps.some((s) => s.kind === "choice" && s.cond) && state !== "open" && state !== "free";
+  const unlockable = state === "blocked" && !unlock && steps.some((s) => s.kind === "choice" && s.cond);
+  if (!picks.length && !conds.length && e.kind !== "learned") return null;
   return (
-    <div className={`way ${state}`}>
-      <span className="way-how">
-        {picks.length
-          ? picks.map((s) => (s.kind === "screen" ? `界面「${s.text}」里的按钮` : `选「${s.text}」`)).join(" › ")
-          : e.kind === "learned"
-            ? "实际玩到过的走向"
-            : conds.length
-              ? "剧情自动判断"
-              : "接着往下"}
-      </span>
-      {lockedChoice && unlock ? (
-        <span className="state open" title="游戏里这个选项前面标 »">已解锁菜单选项</span>
-      ) : (
-        STATE_TEXT[state] && <span className={`state ${state}`}>{STATE_TEXT[state]}</span>
+    <div className="way">
+      {picks.length > 0 && (
+        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `「${s.text}」界面` : `「${s.text}」`)).join(" → ")}</span>
       )}
-      {lockedChoice && !unlock && (
-        <button className="link small" onClick={() => setUnlock(true)} title="剧情菜单里不满足条件的选项也能选（不写进存档）">
-          解锁菜单选项
+      {e.kind === "learned" && <span className="muted">玩到过</span>}
+      {unlockable && (
+        <button className="link" onClick={() => setUnlock(true)}>
+          解锁
         </button>
       )}
       <Conditions conds={conds} />
@@ -92,16 +77,16 @@ function Way({ e }: { e: OutEdge }) {
 }
 
 /** A scene this one leads to, with every way there. */
-function Destination({ to, ways }: { to: string; ways: OutEdge[] }) {
+function Destination({ to, ways, states }: { to: string; ways: OutEdge[]; states: State[] }) {
   const nodes = useStore((s) => s.nodes);
   const open = useStore((s) => s.open);
   return (
     <div className="dest">
       <button className="dest-target" onClick={() => open(to)}>
-        → {nodes[to].title}
+        {nodes[to].title}
       </button>
       {ways.map((e, i) => (
-        <Way key={i} e={e} />
+        <Way key={i} e={e} state={states[i]} />
       ))}
     </div>
   );
@@ -110,7 +95,6 @@ function Destination({ to, ways }: { to: string; ways: OutEdge[] }) {
 /** `jump expression ...`: where it points now, read from the running game. */
 function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string, string> }) {
   const value = useStore((s) => s.varValues[expr]);
-  const connected = useStore((s) => s.status.connected);
   const nodes = useStore((s) => s.nodes);
   const open = useStore((s) => s.open);
   const label = value && /^['"](.+)['"]$/.exec(value.repr)?.[1];
@@ -119,23 +103,12 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
     <div className="dest">
       {key ? (
         <button className="dest-target" onClick={() => open(key)}>
-          → {nodes[key].title}
+          {nodes[key].title}
         </button>
       ) : (
-        <div className="muted">→ 由游戏运行时决定</div>
+        <div className="dest-target muted">由游戏决定</div>
       )}
-      <div className="way">
-        <span className="way-how muted small">
-          {key
-            ? "游戏现在算出来的去向"
-            : !connected
-              ? "启动游戏后可以看到它现在指向哪里"
-              : value
-                ? `现在的值：${value.repr}`
-                : "进入这段剧情后才会算出来"}
-        </span>
-      </div>
-      <div className="muted small">
+      <div className="way muted">
         <Code text={expr} />
       </div>
     </div>
@@ -149,11 +122,11 @@ function Choices({ beat }: { beat: MenuBeat }) {
     <div className="dest">
       {beat.items.map((it, i) => (
         <div key={i} className="choice-row">
-          <span className="choice-text">「{it.text ?? "（默认）"}」</span>
-          {it.lines > 0 && <span className="muted small"> {it.lines} 句</span>}
+          <span className="choice-text">「{it.text ?? "默认"}」</span>
+          {it.lines > 0 && <span className="muted"> {it.lines} 句</span>}
           {it.impacts?.map((p) => (
-            <button key={p.key} className="impact" onClick={() => open(p.key)} title={`变量 ${p.var}`}>
-              影响「{p.title}」
+            <button key={p.key} className="impact" onClick={() => open(p.key)} title={p.var}>
+              影响 {p.title}
             </button>
           ))}
           {it.effects.length > 0 && <Code className="effects" text={it.effects.join("; ")} />}
@@ -203,8 +176,8 @@ export function Drawer() {
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const fetchEvals = useStore((s) => s.fetchEvals);
   const fetchVars = useStore((s) => s.fetchVars);
-  const lastJump = useStore((s) => s.lastJump);
-  const undoJump = useStore((s) => s.undoJump);
+  const evals = useStore((s) => s.evals);
+  const unlock = useStore((s) => s.status.unlock);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -256,31 +229,33 @@ export function Drawer() {
   }, [connected, exprKey, pathKey, varTick, fetchEvals, fetchVars]);
 
   if (!selected || !node) return null;
-  const hasSnapshot = snapshots.has(selected);
-  const entry = hasSnapshot ? null : nearestSnapshot(selected, preds, snapshots);
+  const entry = snapshots.has(selected) ? null : nearestSnapshot(selected, preds, snapshots);
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
   const images = node.media.filter((m) => m.kind === "image");
+  // Where it leads, split by whether the way is open now: the heading says it once.
+  const reachable: [string, OutEdge[], State[]][] = [];
+  const blocked: [string, OutEdge[], State[]][] = [];
+  for (const [to, ways] of dests) {
+    const states = ways.map((e) => wayState(e, evals, unlock));
+    (states.every((s) => s === "blocked") ? blocked : reachable).push([to, ways, states]);
+  }
+  const starred = favorites.includes(selected);
 
   return (
     <aside className="drawer">
       <header className="drawer-head">
         <div>
           <div className="drawer-title">{node.title}</div>
-          <div className="muted small">
-            {node.lines} 句{node.loop ? " · 含循环" : ""}
-            {selected === current ? " · 当前所在" : ""}
+          <div className="muted">
+            {[node.lines ? `${node.lines} 句` : "", selected === current ? "当前" : ""].filter(Boolean).join(" · ")}
           </div>
         </div>
         <div className="drawer-tools">
-          <button
-            className={`icon star ${favorites.includes(selected) ? "on" : ""}`}
-            onClick={() => toggleFavorite(selected)}
-            title={favorites.includes(selected) ? "取消收藏" : "收藏，在左侧快速访问"}
-          >
-            {favorites.includes(selected) ? "★" : "☆"}
+          <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(selected)} title={starred ? "取消收藏" : "收藏"}>
+            <Star size={16} fill={starred ? "currentColor" : "none"} />
           </button>
-          <button className="icon" onClick={() => select(null)} aria-label="关闭">
-            ✕
+          <button className="icon" onClick={() => select(null)} title="关闭">
+            <X size={16} />
           </button>
         </div>
       </header>
@@ -289,46 +264,22 @@ export function Drawer() {
         {node.cover?.kind === "image" && <Thumb className="drawer-cover" file={node.cover.file} width={640} />}
 
         <div className="jump-box">
-          <button className="primary" disabled={!connected} onClick={() => void jumpTo(selected, "auto")}>
-            ▶ 跳转到此处
+          <button className="primary" disabled={!connected} onClick={() => void jumpTo(selected)}>
+            <Play size={14} fill="currentColor" />
+            跳转
           </button>
-          <div className="small muted">
-            {hasSnapshot ? "有存档快照：会精确还原当时的状态" : "还没走过这里：直接跳转，变量可能和正常游玩不一样"}
-          </div>
-          {hasSnapshot && (
-            <button className="link small" disabled={!connected} onClick={() => void jumpTo(selected, "direct")}>
-              忽略快照，直接跳转
-            </button>
-          )}
           {entry && (
-            <div className="entry small">
-              更稳妥：从往前 {entry.hops} 步的「{nodes[entry.key].title}」进入（有快照，状态完整），再玩到这里。
-              <button className="link small" disabled={!connected} onClick={() => void jumpTo(entry.key, "auto")}>
-                从那里进入
-              </button>
-            </div>
-          )}
-          {lastJump && (
-            <button
-              className="link small"
-              disabled={!connected}
-              onClick={() => void undoJump()}
-              title="游戏读取跳转前自动保存的状态"
-            >
-              ↶ 撤回刚才跳到「{nodes[lastJump.to]?.title}」
-              {lastJump.from && nodes[lastJump.from] ? `，回到「${nodes[lastJump.from].title}」` : ""}
+            <button disabled={!connected} onClick={() => void jumpTo(entry.key)} title={`往前 ${entry.hops} 步`}>
+              从「{nodes[entry.key].title}」开始
             </button>
           )}
         </div>
 
-        {(routes.length > 0 || dynamic.length > 0) && (
+        {(reachable.length > 0 || dynamic.length > 0) && (
           <section>
-            <h4>可以去哪里</h4>
-            {(dynamic.length > 0 || routes.some((e) => e.kind === "screen")) && (
-              <p className="hint small">由游戏界面决定的去向，解锁要求不在这里列出。</p>
-            )}
-            {[...dests].map(([to, ways]) => (
-              <Destination key={to} to={to} ways={ways} />
+            <h4>去向</h4>
+            {reachable.map(([to, ways, states]) => (
+              <Destination key={to} to={to} ways={ways} states={states} />
             ))}
             {dynamic.map((x, i) => (
               <DynamicRoute key={i} expr={x} byLabel={byLabel} />
@@ -336,9 +287,18 @@ export function Drawer() {
           </section>
         )}
 
+        {blocked.length > 0 && (
+          <section className="blocked">
+            <h4>条件未满足</h4>
+            {blocked.map(([to, ways, states]) => (
+              <Destination key={to} to={to} ways={ways} states={states} />
+            ))}
+          </section>
+        )}
+
         {choices.length > 0 && (
           <section>
-            <h4>这里的选择</h4>
+            <h4>选项</h4>
             {choices.map((b, i) => (
               <Choices key={i} beat={b} />
             ))}
@@ -347,7 +307,7 @@ export function Drawer() {
 
         {images.length > 1 && (
           <section>
-            <h4>场景（{images.length}）</h4>
+            <h4>画面 <span className="count">{images.length}</span></h4>
             <div className="strip">
               {images.slice(0, 40).map((m) => (
                 <Thumb key={m.file} file={m.file} width={160} title={m.name} />
@@ -359,8 +319,10 @@ export function Drawer() {
         {says.length > 0 && (
           <section>
             <h4>
-              台词（{says.length}）
-              <button className="link small" onClick={() => setShowLines((v) => !v)}>
+              <span>
+                台词 <span className="count">{says.length}</span>
+              </span>
+              <button className="link" onClick={() => setShowLines((v) => !v)}>
                 {showLines ? "收起" : "展开"}
               </button>
             </h4>
@@ -373,7 +335,7 @@ export function Drawer() {
           </section>
         )}
 
-        <section className="muted small">label：{node.labels.join(", ")}</section>
+        <section className="labels">{node.labels.join(", ")}</section>
       </div>
     </aside>
   );

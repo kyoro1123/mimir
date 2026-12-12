@@ -1,6 +1,7 @@
 // Top bar navigation: back / forward through browsed nodes, and a node search.
 
 import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useStore } from "./store";
 
 export function NodeNav() {
@@ -41,11 +42,11 @@ export function NodeNav() {
 
   return (
     <div className="nav">
-      <button className="icon" disabled={!canBack} onClick={() => go(-1)} title="上一个浏览的节点（Alt+←）">
-        ←
+      <button className="icon" disabled={!canBack} onClick={() => go(-1)} title="后退（Alt+←）">
+        <ArrowLeft size={16} />
       </button>
-      <button className="icon" disabled={!canForward} onClick={() => go(1)} title="下一个浏览的节点（Alt+→）">
-        →
+      <button className="icon" disabled={!canForward} onClick={() => go(1)} title="前进（Alt+→）">
+        <ArrowRight size={16} />
       </button>
       <div className="search-box">
         <input

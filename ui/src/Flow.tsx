@@ -48,6 +48,9 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   return dist;
 }
 
+/** Scene groups take turns through these hues, like the branches of a mind map. */
+const HUES = [220, 160, 280, 30, 190, 340, 100, 250];
+
 export function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
   switch (kind) {
     case "choice":
@@ -78,7 +81,6 @@ export function Flow() {
   const positions = useStore((s) => s.positions);
   const groups = useStore((s) => s.groups);
   const visited = useStore((s) => s.visited);
-  const snapshots = useStore((s) => s.snapshots);
   const current = useStore((s) => s.status.current);
   const selected = useStore((s) => s.selected);
   const follow = useStore((s) => s.follow);
@@ -95,7 +97,7 @@ export function Flow() {
     if (!positions) return [];
     const isDim = (k: string) => current !== null && (dist.get(k) ?? Infinity) > NEAR_HOPS;
     // Frames first: React Flow paints later nodes on top.
-    const frames: FrameNode[] = groups.map((g) => ({
+    const frames: FrameNode[] = groups.map((g, i) => ({
       id: g.id,
       type: "scene",
       position: { x: g.x, y: g.y },
@@ -105,7 +107,13 @@ export function Flow() {
       selectable: false,
       focusable: false,
       zIndex: -1,
-      data: { title: g.title, count: g.keys.length, active: current !== null && g.keys.includes(current), dim: g.keys.every(isDim) },
+      data: {
+        title: g.title,
+        count: g.keys.length,
+        hue: HUES[i % HUES.length],
+        active: current !== null && g.keys.includes(current),
+        dim: g.keys.every(isDim),
+      },
     }));
     const cards: CardNode[] = Object.values(nodes).map((n) => ({
       id: n.key,
@@ -119,12 +127,11 @@ export function Flow() {
         node: n,
         current: n.key === current,
         visited: visited.has(n.key),
-        snapshot: snapshots.has(n.key),
         dim: isDim(n.key),
       },
     }));
     return [...frames, ...cards];
-  }, [nodes, positions, groups, visited, snapshots, current, selected, dist]);
+  }, [nodes, positions, groups, visited, current, selected, dist]);
 
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
@@ -139,13 +146,13 @@ export function Flow() {
           id: `${n.key}->${e.to}#${i}`,
           source: n.key,
           target: e.to,
-          type: "smoothstep",
+          type: "default",
           ...edgeStyle(e.kind),
           label: focusEdge && e.text ? truncate(e.text, 48) : undefined,
-          labelBgPadding: [6, 3],
-          labelBgBorderRadius: 4,
+          labelBgPadding: [8, 4],
+          labelBgBorderRadius: 10,
           animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+          markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
           style: far ? { opacity: 0.15 } : undefined,
           zIndex: focusEdge ? 10 : 0,
         });
@@ -227,18 +234,16 @@ export function Flow() {
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       fitView={!current}
       proOptions={{ hideAttribution: true }}
-      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
       <MiniMap
         pannable
         zoomable
-        nodeColor={(n) => {
-          if (n.type === "scene") return "transparent";
+        nodeClassName={(n) => {
+          if (n.type === "scene") return "mm-scene";
           const d = n.data as unknown as { current: boolean; visited: boolean };
-          return d.current ? "#f5b942" : d.visited ? "#5b8def" : "#3a3f4b";
+          return d.current ? "mm-current" : d.visited ? "mm-visited" : "mm-node";
         }}
-        maskColor="rgba(10,12,16,0.7)"
       />
     </ReactFlow>
   );

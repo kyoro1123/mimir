@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
+import { Braces, LocateFixed, Lock, LockOpen, Play, Star, type LucideIcon } from "lucide-react";
 import { api } from "./api";
 import { desktop, WindowControls } from "./desktop";
 import { Drawer } from "./Drawer";
@@ -44,7 +45,7 @@ function TopBar() {
       </div>
       <div className="game">
         <GameMenu />
-        {build?.version && <span className="muted">v{build.version}</span>}
+        {build?.version && <span className="muted">{/^\d/.test(build.version) ? "v" : ""}{build.version}</span>}
       </div>
       {positions && <NodeNav />}
       <div className="status" data-tauri-drag-region>
@@ -52,21 +53,16 @@ function TopBar() {
         <span className="status-text" data-tauri-drag-region>
           {text}
         </span>
-        {status.tainted && status.connected && (
-          <span className="warn" title="当前状态来自直接跳转或改过变量，可能和正常游玩不一样">状态不精确</span>
-        )}
       </div>
       <div className="actions">
         {status.game && (
           <button
             className={status.unlock ? "active" : ""}
             onClick={() => setUnlock(!status.unlock)}
-            title={
-              "打开后，剧情菜单里不满足条件的选项也能选，前面标 »（不写进存档）。\n" +
-              "只管菜单选项：小游戏、自定义界面上的按钮不受影响，要在左侧变量面板里改数值。"
-            }
+            title="剧情菜单里锁住的选项也能选"
           >
-            {status.unlock ? "🔓 菜单选项已解锁" : "🔒 解锁菜单选项"}
+            {status.unlock ? <LockOpen size={14} /> : <Lock size={14} />}
+            {status.unlock ? "选项已解锁" : "解锁选项"}
           </button>
         )}
         {status.game && !status.connected && (
@@ -78,6 +74,7 @@ function TopBar() {
               )
             }
           >
+            <Play size={14} />
             启动游戏
           </button>
         )}
@@ -87,9 +84,9 @@ function TopBar() {
   );
 }
 
-const PANELS: { id: Panel; icon: string; title: string }[] = [
-  { id: "favorites", icon: "★", title: "收藏" },
-  { id: "vars", icon: "{x}", title: "变量" },
+const PANELS: { id: Panel; icon: LucideIcon; title: string }[] = [
+  { id: "favorites", icon: Star, title: "收藏" },
+  { id: "vars", icon: Braces, title: "变量" },
 ];
 
 /** VS Code-style activity rail: pick a panel; the open one again collapses it. */
@@ -105,7 +102,7 @@ function Rail() {
           onClick={() => setPanel(panel === p.id ? null : p.id)}
           title={p.title}
         >
-          {p.icon}
+          <p.icon size={18} />
         </button>
       ))}
     </nav>
@@ -157,9 +154,10 @@ function CanvasTools() {
             focus(current);
           }
         }}
-        title="定位当前节点并跟随游戏"
+        title="跟随游戏"
       >
-        ◎ 定位当前
+        <LocateFixed size={14} />
+        当前
       </button>
     </div>
   );
@@ -231,16 +229,13 @@ export function App() {
               ) : !status.game ? (
                 <div className="welcome">
                   <h2>添加一个 Ren'Py 游戏</h2>
-                  <p className="muted">
-                    选择游戏文件夹（含 game 目录的那一层）。Mimir 会往 game 目录里放一个小 Agent，
-                    启动游戏后自动导出剧情结构；从游戏库移除时会一并清理。
-                  </p>
+                  <p className="muted">选择游戏所在的文件夹。</p>
                   <AddGame />
                 </div>
               ) : status.connected ? (
-                "正在从游戏导出剧情结构…"
+                "正在读取剧情…"
               ) : (
-                "还没有这个游戏的数据：点右上角「启动游戏」（Agent 会自动导出）"
+                "启动游戏后会读取剧情"
               )}
             </div>
           )}

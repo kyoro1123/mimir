@@ -22,7 +22,6 @@ export class GameSession {
   mainMenu = false;
   visited = new Set<string>();
   tainted = false; // state came from a direct jump: never snapshot it
-  private prevTainted = false;
   private pendingSnapshot: string | null = null;
   private lastJump = 0;
   status: Status["status"] = "waiting";
@@ -52,7 +51,7 @@ export class GameSession {
   statusMsg(): LiveMsg {
     return {
       type: "status", game: { root: this.project.root, name: this.project.name }, connected: this.connected,
-      status: this.status, current: this.current, main_menu: this.mainMenu, tainted: this.tainted,
+      status: this.status, current: this.current, main_menu: this.mainMenu,
       unlock: this.project.meta.unlock,
     };
   }
@@ -173,13 +172,12 @@ export class GameSession {
     return this.need().get<T>(path, query, 60_000);
   }
 
-  async jump(key: string, mode: "auto" | "direct" | "snapshot"): Promise<"snapshot" | "direct"> {
+  /** Jump the game to a node, through its snapshot when there is one. */
+  async jump(key: string): Promise<void> {
     const p = this.project;
     const node = p.graph?.nodes.get(key);
     if (!node) throw new Error("没有这个节点");
-    const useSnapshot = mode !== "direct" && p.hasSnapshot(key);
-    if (mode === "snapshot" && !useSnapshot) throw new Error("这个节点没有快照");
-    this.prevTainted = this.tainted;
+    const useSnapshot = p.hasSnapshot(key);
     this.lastJump = Date.now();
     this.pendingSnapshot = null;
     if (useSnapshot) {
@@ -189,8 +187,6 @@ export class GameSession {
       await this.post("/jump", { target: node.stmts[0] });
       this.tainted = true;
     }
-    this.broadcast(this.statusMsg());
-    return useSnapshot ? "snapshot" : "direct";
   }
 
   /** Tell the agent whether to unlock menu choices: it forgets when the game quits. */
@@ -201,14 +197,6 @@ export class GameSession {
   async setVar(name: string, value: string): Promise<void> {
     await this.post("/setvar", { name, value });
     this.tainted = true; // no longer the state a normal playthrough reaches
-    this.broadcast(this.statusMsg());
-  }
-
-  async undo(): Promise<void> {
-    await this.post("/undo", {});
-    this.lastJump = Date.now();
-    this.tainted = this.prevTainted;
-    this.broadcast(this.statusMsg());
   }
 
   thumbnail(file: string, width: number): Promise<string> {

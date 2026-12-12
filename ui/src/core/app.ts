@@ -32,7 +32,7 @@ function statusMsg(): LiveMsg {
   return (
     session?.statusMsg() ?? {
       type: "status", game: null, connected: false, status: "waiting", current: null, main_menu: false,
-      tainted: false, unlock: false,
+      unlock: false,
     }
   );
 }
@@ -90,11 +90,11 @@ export const app = {
         session.stop();
         session = null;
       }
-      const uninstalled = await Project.open(root).then((p) => p.uninstallAgent(), () => []); // folder gone: nothing to clean
+      await Project.open(root).then((p) => p.uninstallAgent(), () => {}); // folder gone: nothing to clean
       await (await library).remove(root);
       broadcast({ type: "game" });
       broadcast(statusMsg());
-      return { ...(await libraryJson()), uninstalled };
+      return libraryJson();
     }),
 
   pickFolder: async () => ({ path: await open({ directory: true, title: "选择 Ren'Py 游戏文件夹" }) }),
@@ -133,12 +133,7 @@ export const app = {
     return { ...card(n), beats: n.beats, snapshot: s.project.hasSnapshot(key), visited: s.visited.has(key) };
   },
 
-  jump: async (key: string, mode: "auto" | "direct" = "auto") => ({ ok: true, via: await need().jump(key, mode) }),
-
-  undo: async () => {
-    await need().undo();
-    return { ok: true };
-  },
+  jump: (key: string) => need().jump(key),
 
   setList: async (name: "favorites" | "watch", items: string[]) => {
     await need().project.setList(name, items);

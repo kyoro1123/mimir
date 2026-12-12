@@ -3,6 +3,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Minus, Square, X } from "lucide-react";
 
 export const desktop = isTauri();
 
@@ -14,9 +15,9 @@ export function WindowControls() {
   const w = getCurrentWindow();
   return (
     <div className="win-controls">
-      <button onClick={() => w.minimize()} title="最小化">─</button>
-      <button onClick={() => w.toggleMaximize()} title="最大化">☐</button>
-      <button className="close" onClick={() => w.close()} title="关闭">✕</button>
+      <button onClick={() => w.minimize()} title="最小化"><Minus size={16} strokeWidth={1.25} /></button>
+      <button onClick={() => w.toggleMaximize()} title="最大化"><Square size={12} strokeWidth={1.25} /></button>
+      <button className="close" onClick={() => w.close()} title="关闭"><X size={16} strokeWidth={1.25} /></button>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, X } from "lucide-react";
 import { api } from "./api";
 import { useStore } from "./store";
 
@@ -87,10 +88,10 @@ export function GameMenu() {
   };
 
   const remove = async (root: string, name: string) => {
-    if (!window.confirm(`从游戏库移除「${name}」？\n同时会删除 Mimir 放进游戏目录的 Agent 文件，不影响游戏本身和存档。`)) return;
+    if (!window.confirm(`从游戏库移除「${name}」？\n游戏和存档不受影响。`)) return;
     try {
       const r = await api.removeGame(root);
-      notify(r.uninstalled?.length ? `已移除，并清理了 ${r.uninstalled.length} 个 Agent 文件` : "已移除");
+      notify("已移除");
       void loadLibrary();
     } catch (e) {
       notify(`移除失败：${(e as Error).message}`, "error");
@@ -100,7 +101,8 @@ export function GameMenu() {
   return (
     <div className="game-menu" ref={ref}>
       <button className="game-current" onClick={() => setOpen((v) => !v)} title={status.game?.root}>
-        {status.game?.name ?? "选择游戏"} ▾
+        {status.game?.name ?? "选择游戏"}
+        <ChevronDown size={14} />
       </button>
       {open && (
         <div className="game-popover">
@@ -110,14 +112,14 @@ export function GameMenu() {
                 <span className="game-name">{g.name}</span>
                 <span className="game-root">{g.root}</span>
               </button>
-              <button className="icon" onClick={() => remove(g.root, g.name)} title="从游戏库移除">
-                ✕
+              <button className="icon" onClick={() => remove(g.root, g.name)} title="移除">
+                <X size={14} />
               </button>
             </div>
           ))}
-          {library.length === 0 && <div className="muted small game-row">游戏库是空的</div>}
+          {library.length === 0 && <div className="muted game-row">还没有游戏</div>}
           <div className="game-add">
-            <div className="small muted">添加游戏</div>
+            <div className="muted">添加游戏</div>
             <AddGame onDone={() => setOpen(false)} />
           </div>
         </div>

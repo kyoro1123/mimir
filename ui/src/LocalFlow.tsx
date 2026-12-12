@@ -14,7 +14,6 @@ type Local = { focus: string; depth: number; positions: Positions; keys: string[
 export function LocalFlow() {
   const nodes = useStore((s) => s.nodes);
   const visited = useStore((s) => s.visited);
-  const snapshots = useStore((s) => s.snapshots);
   const current = useStore((s) => s.status.current);
   const selected = useStore((s) => s.selected);
   const depth = useStore((s) => s.depth);
@@ -60,9 +59,9 @@ export function LocalFlow() {
         height: NODE_H,
         selected: k === selected,
         draggable: false,
-        data: { node: nodes[k], current: k === current, visited: visited.has(k), snapshot: snapshots.has(k), dim: false },
+        data: { node: nodes[k], current: k === current, visited: visited.has(k), dim: false },
       })),
-    [local, nodes, selected, current, visited, snapshots],
+    [local, nodes, selected, current, visited],
   );
 
   const rfEdges: Edge[] = useMemo(() => {
@@ -75,13 +74,13 @@ export function LocalFlow() {
                 id: `${k}->${e.to}#${i}`,
                 source: k,
                 target: e.to,
-                type: "smoothstep",
+                type: "default",
                 ...edgeStyle(e.kind),
                 // Few edges here: every branch shows its choice or condition.
                 label: e.text ? truncate(e.text, 40) : undefined,
-                labelBgPadding: [6, 3] as [number, number],
-                labelBgBorderRadius: 4,
-                markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+                labelBgPadding: [8, 4] as [number, number],
+                labelBgBorderRadius: 10,
+                markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
               },
             ]
           : [],
@@ -89,7 +88,7 @@ export function LocalFlow() {
     );
   }, [local, nodes]);
 
-  if (!focus) return <div className="empty">选中一个节点（或启动游戏），这里会以它为中心展开前后的分支</div>;
+  if (!focus) return <div className="empty">选中一个节点</div>;
   if (!local) return null;
 
   return (
@@ -105,7 +104,6 @@ export function LocalFlow() {
       minZoom={0.1}
       maxZoom={2}
       proOptions={{ hideAttribution: true }}
-      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
     </ReactFlow>

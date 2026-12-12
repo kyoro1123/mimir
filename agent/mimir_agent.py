@@ -3,7 +3,7 @@
 # Loaded by zz_mimir.rpy at `init 999`. It:
 #   * starts a localhost-only, token-protected HTTP server in a daemon thread;
 #   * registers a periodic callback (main thread, ~20 Hz) that executes queued
-#     commands (jump / save / load / undo / setvar / unlock) and tracks the
+#     commands (jump / save / load / setvar / unlock) and tracks the
 #     current statement;
 #   * reads variables for the variables panel, and wraps renpy.exports.menu so
 #     every menu choice can be offered (the "unlock menu choices" helper);
@@ -47,7 +47,6 @@ R = renpy.exports
 AGENT_VERSION = "0.1.1"  # bump when the export changes: Mimir re-exports
 PROTOCOL = 1
 DEFAULT_PORT = 47800
-UNDO_SLOT = "_mimir-undo"
 
 try:
     text_type = unicode  # noqa: F821  (py2)
@@ -681,8 +680,8 @@ def _run_command(cmd):
         _save(cmd["slot"])
         return
 
-    if op in ("load", "undo"):
-        slot = UNDO_SLOT if op == "undo" else cmd["slot"]
+    if op == "load":
+        slot = cmd["slot"]
         if not R.can_load(slot):
             raise Exception("no such slot: %s" % slot)
         publish({"evt": "loading", "slot": slot})
@@ -709,9 +708,6 @@ def _run_command(cmd):
             raise Exception("unknown target: %r" % (cmd["target"],))
         if level > 1:
             raise Exception("close menus first (context nesting level %d)" % level)
-
-        if _in_game() and cmd.get("undo", True):
-            _save(UNDO_SLOT)
 
         publish({"evt": "jumping", "target": cmd["target"], "level": level})
         if level == 0:
@@ -860,7 +856,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op not in ("jump", "save", "load", "undo", "setvar", "unlock"):
+        if op not in ("jump", "save", "load", "setvar", "unlock"):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()

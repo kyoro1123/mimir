@@ -7,6 +7,7 @@
 // Values refresh as the story moves; changed ones light up.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronDown, ChevronRight, Pin, Search } from "lucide-react";
 import { api, type VarChild, type VarValue } from "./api";
 import { useStore } from "./store";
 
@@ -147,11 +148,11 @@ function VarRow({
       <div className={`var-row ${changed ? "changed" : ""}`}>
         <span className="var-name" style={{ paddingLeft: level * 12 }} title={path ?? label}>
           <button className="twisty" disabled={!expandable} onClick={() => setOpen((o) => !o)}>
-            {expandable ? (open ? "▾" : "▸") : ""}
+            {expandable && (open ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
           </button>
           <span className="var-label">{label}</span>
           {value?.saved === false && (
-            <span className="tag" title="不在存档里：游戏会临时重算，读档后重置">
+            <span className="tag" title="读档后重置">
               临时
             </span>
           )}
@@ -161,9 +162,9 @@ function VarRow({
           <button
             className={`icon pin ${pinned ? "on" : inside ? "inside" : ""}`}
             onClick={() => togglePin(path)}
-            title={pinned ? "取消固定" : inside ? `里面有 ${inside} 个固定的值；点击固定这一项` : "固定到上方"}
+            title={pinned ? "取消固定" : inside ? `里面固定了 ${inside} 项` : "固定"}
           >
-            📌
+            <Pin size={12} fill={pinned ? "currentColor" : "none"} />
           </button>
         ) : (
           <span />
@@ -250,7 +251,7 @@ export function VarsPanel() {
     return (
       <div className="panel-body">
         <h3>变量</h3>
-        <p className="muted small">启动游戏后，这里列出存档里的全部变量，可以展开查看、直接修改。</p>
+        <p className="muted">启动游戏后可以查看和修改变量。</p>
       </div>
     );
 
@@ -270,20 +271,21 @@ export function VarsPanel() {
       />
       {q && !found && (
         <button className="link small look-inside" disabled={busy} onClick={() => void lookInside()}>
-          {busy ? "查找中…" : `↵ 到字典和对象里找「${filter.trim()}」（游戏里的中文也行）`}
+          <Search size={12} />
+          {busy ? "查找中…" : `深入查找「${filter.trim()}」`}
         </button>
       )}
 
       <Group title="固定" rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
       {found && (
         <>
-          <Group title="字段里找到" rows={found} label={crumbs} />
-          {!found.length && <p className="muted small">字段里也没有「{filter.trim()}」。</p>}
+          <Group title="深入查找" rows={found} label={crumbs} />
+          {!found.length && <p className="muted">没有找到</p>}
         </>
       )}
       <Group title="存档变量" rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
-      <Group title="跨存档（图鉴、解锁记录）" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
-      {q && !shown.length && !found && <p className="muted small">没有名字里含「{filter.trim()}」的变量。</p>}
+      <Group title="跨存档" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
+      {q && !shown.length && !found && <p className="muted">没有匹配的变量</p>}
     </div>
   );
 }

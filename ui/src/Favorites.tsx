@@ -1,5 +1,6 @@
 // Favorites panel: starred nodes as picture cards, so players recognise them.
 
+import { X } from "lucide-react";
 import { useStore } from "./store";
 import { Thumb } from "./Thumb";
 
@@ -14,7 +15,7 @@ export function FavoritesPanel() {
   return (
     <div className="panel-body">
       <h3>收藏</h3>
-      {shown.length === 0 && <p className="muted small">在右侧节点详情里点 ☆ 收藏节点</p>}
+      {shown.length === 0 && <p className="muted">还没有收藏</p>}
       {shown.map((k) => {
         const n = nodes[k];
         return (
@@ -28,8 +29,8 @@ export function FavoritesPanel() {
               <div className="fav-title">{n.title}</div>
               <div className="fav-label muted small">{n.labels[0]}</div>
             </button>
-            <button className="fav-x" onClick={() => toggleFavorite(k)} aria-label="取消收藏" title="取消收藏">
-              ✕
+            <button className="fav-x" onClick={() => toggleFavorite(k)} title="取消收藏">
+              <X size={14} />
             </button>
           </div>
         );
