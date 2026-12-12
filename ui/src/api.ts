@@ -81,7 +81,6 @@ export type GraphResponse =
       snapshots: string[];
       favorites: string[];
       watch: string[];
-      frozen: Record<string, string>;
     } & Status);
 
 export type LiveMsg =
@@ -92,7 +91,6 @@ export type LiveMsg =
   | { type: "snapshot"; key: string }
   | { type: "var"; name: string; value: VarValue | null }
   | { type: "graph" }
-  | { type: "frozen"; frozen: Record<string, string> }
   | { type: "game" }
   | { type: "toast"; level: "error" | "info"; text: string };
 
@@ -143,7 +141,6 @@ export const api = {
   evalConds: (exprs: string[]) =>
     fetch(`/api/eval?${new URLSearchParams(exprs.map((e) => ["e", e]))}`).then((r) => json<Record<string, boolean | null>>(r)),
   setUnlock: (on: boolean) => put("/api/unlock", { on }),
-  setFrozen: (frozen: Record<string, string>) => put("/api/frozen", { frozen }),
   varSearch: (q: string) =>
     fetch(`/api/vars/search?q=${encodeURIComponent(q)}`).then((r) => json<(VarValue & { path: string })[]>(r)),
   varList: () => fetch("/api/vars/list").then((r) => json<(VarValue & { path: string })[]>(r)),

@@ -20,8 +20,6 @@ type State = {
   favorites: string[];
   /** Variable paths the player watches. */
   watch: string[];
-  /** Variable path -> value (a Python literal) the game keeps it at. */
-  frozen: Record<string, string>;
   /** Is each condition true right now? null: cannot tell (not pure, or an error). */
   evals: Record<string, boolean | null>;
   /** Last known in-game values by path; null: undefined in the game. */
@@ -59,8 +57,6 @@ type State = {
   notify: (text: string, level?: "error" | "info") => void;
   toggleFavorite: (key: string) => void;
   toggleWatch: (path: string) => void;
-  /** Freeze a variable at `value` (a Python literal), or unfreeze it with null. */
-  freeze: (path: string, value: string | null) => void;
   setUnlock: (on: boolean) => void;
   fetchEvals: (exprs: string[]) => Promise<void>;
   fetchVars: (paths: string[]) => Promise<void>;
@@ -91,7 +87,6 @@ export const useStore = create<State>((set, get) => ({
   snapshots: new Set(),
   favorites: [],
   watch: [],
-  frozen: {},
   evals: {},
   varValues: {},
   varTick: 0,
@@ -119,7 +114,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], frozen: {}, evals: {}, varValues: {}, selected: null, history: [], hIndex: -1 });
+        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], evals: {}, varValues: {}, selected: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -136,7 +131,6 @@ export const useStore = create<State>((set, get) => ({
       snapshots: new Set(g.snapshots),
       favorites: g.favorites,
       watch: g.watch,
-      frozen: g.frozen,
       evals: {},
       varValues: {},
       status,
@@ -190,9 +184,6 @@ export const useStore = create<State>((set, get) => ({
       case "var":
         set((s) => ({ varValues: { ...s.varValues, [m.name]: m.value }, varTick: s.varTick + 1 }));
         break;
-      case "frozen":
-        set({ frozen: m.frozen });
-        break;
       case "graph":
         void get().load();
         break;
@@ -220,17 +211,7 @@ export const useStore = create<State>((set, get) => ({
     const watch = get().watch;
     const next = watch.includes(path) ? watch.filter((p) => p !== path) : [...watch, path];
     set({ watch: next });
-    api.setList("watch", next).catch((e) => get().notify(`监视列表保存失败：${(e as Error).message}`, "error"));
-  },
-
-  freeze: (path, value) => {
-    const frozen = { ...get().frozen };
-    if (value === null) delete frozen[path];
-    else frozen[path] = value;
-    api.setFrozen(frozen).then(
-      () => set({ frozen }),
-      (e) => get().notify(`冻结失败：${(e as Error).message}`, "error"),
-    );
+    api.setList("watch", next).catch((e) => get().notify(`固定列表保存失败：${(e as Error).message}`, "error"));
   },
 
   setUnlock: (on) => {

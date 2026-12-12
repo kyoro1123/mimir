@@ -279,11 +279,11 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .nv-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; color: #ce9178; }
 .nv-writers { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .chip { font-size: 11px; padding: 1px 6px; border-radius: 10px; }
-.freeze.on { color: #7cc7ff; }
 .entry { color: var(--muted); }
 
 /* ---------- variables panel ---------- */
 .var-group { margin: 12px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .pin { opacity: 0; font-size: 11px; }
 .var-row:hover .pin, .pin.on { opacity: 1; }
+.pin.inside { opacity: 0.45; }
 .pin:not(.on) { filter: grayscale(1); }

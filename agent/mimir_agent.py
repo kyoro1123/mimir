@@ -14,7 +14,6 @@
 from __future__ import print_function
 
 import ast
-import copy
 import gzip
 import inspect
 import io
@@ -658,10 +657,9 @@ def eval_conditions(exprs):
     return out
 
 
-# Player helpers: choices whose condition fails can still be picked, and
-# frozen variables keep their value (stamina, money...). Neither is saved.
+# Player helper: choices whose condition fails can still be picked. Not saved.
 
-_helpers = {"unlock": False, "frozen": {}}
+_helpers = {"unlock": False}
 
 
 def _menu_hook(orig):
@@ -685,15 +683,6 @@ def _menu_hook(orig):
     return menu
 
 
-def _apply_frozen():
-    for path, value in list(_helpers["frozen"].items()):
-        try:
-            if var_get(path) != value:
-                var_set(path, copy.deepcopy(value))
-        except Exception:
-            pass
-
-
 def _run_command(cmd):
     op = cmd.get("op")
     level = R.context_nesting_level()
@@ -714,14 +703,6 @@ def _run_command(cmd):
 
     if op == "unlock":
         _helpers["unlock"] = bool(cmd.get("on"))
-        return
-
-    if op == "setfrozen":
-        frozen = {}
-        for path, text in (cmd.get("frozen") or {}).items():
-            frozen[path] = ast.literal_eval(text)
-        _helpers["frozen"] = frozen
-        _apply_frozen()
         return
 
     if op == "setvar":
@@ -802,7 +783,6 @@ def periodic():
             publish({"evt": "error", "id": cmd.get("id"), "op": cmd.get("op"), "error": text_type(e)})
             _log("command failed: %s" % traceback.format_exc())
 
-    _apply_frozen()
     _track_position()
 
 
@@ -892,7 +872,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op not in ("jump", "save", "load", "undo", "setvar", "unlock", "setfrozen"):
+        if op not in ("jump", "save", "load", "undo", "setvar", "unlock"):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()

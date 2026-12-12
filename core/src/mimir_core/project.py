@@ -72,7 +72,6 @@ class Project:
         meta.setdefault("favorites", [])  # node keys, in the order the player added them
         meta.setdefault("watch", [])  # variable paths the player watches
         meta.setdefault("unlock", False)  # offer every menu choice, whatever its condition
-        meta.setdefault("frozen", {})  # variable path -> value (a Python literal) kept in place
         return meta
 
     def save_meta(self) -> None:

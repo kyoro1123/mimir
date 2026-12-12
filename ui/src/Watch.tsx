@@ -1,8 +1,10 @@
 // Variables panel, like MTool's: every variable a save holds, listed with its
 // value; lists, dicts and the game's objects open in place to show all their
 // fields, and any value is edited where it is shown. A filter narrows the
-// list by name; Enter also looks inside the structures. Pinned values stay on
-// top and can be frozen. Values refresh as the story moves; changes light up.
+// list by name; Enter also looks inside the structures. Any value, at any
+// depth, can be pinned on top: each pin is its own path, like a debugger's
+// watch expressions, and the rows holding pinned values are marked so they
+// can be found in place. Values refresh as the story moves; changes light up.
 
 import { useEffect, useRef, useState } from "react";
 import { api, type VarChild, type VarValue } from "./api";
@@ -28,7 +30,6 @@ function VarNode({
   path,
   value,
   level = 0,
-  pinnedRow = false,
 }: {
   label: string;
   /** null: shown but not addressable (a set element). */
@@ -36,12 +37,9 @@ function VarNode({
   /** undefined: not loaded yet; null: undefined in the game. */
   value: VarValue | null | undefined;
   level?: number;
-  /** A row of the pinned list: it can be frozen. */
-  pinnedRow?: boolean;
 }) {
-  const frozen = useStore((s) => (path ? s.frozen[path] : undefined));
-  const freeze = useStore((s) => s.freeze);
   const pinned = useStore((s) => (path ? s.watch.includes(path) : false));
+  const inside = useStore((s) => (path ? s.watch.filter((p) => isInside(p, path)).length : 0));
   const togglePin = useStore((s) => s.toggleWatch);
   const connected = useStore((s) => s.status.connected);
   const varTick = useStore((s) => s.varTick);
@@ -121,20 +119,11 @@ function VarNode({
         )}
         {value && <span className="var-type">{value.type}</span>}
         {shown}
-        {pinnedRow && value && path && (
-          <button
-            className={`icon small freeze ${frozen !== undefined ? "on" : ""}`}
-            onClick={() => freeze(path, frozen !== undefined ? null : value.repr)}
-            title={frozen !== undefined ? `已冻结在 ${frozen}，点击解冻` : "冻结：游戏里一直保持现在的值（体力、金钱等）"}
-          >
-            ❄
-          </button>
-        )}
         {path && (
           <button
-            className={`icon small pin ${pinned ? "on" : ""}`}
+            className={`icon small pin ${pinned ? "on" : inside ? "inside" : ""}`}
             onClick={() => togglePin(path)}
-            title={pinned ? "取消固定" : "固定到上方，可以冻结"}
+            title={pinned ? "取消固定" : inside ? `里面有 ${inside} 个固定的值；点击固定这一项` : "固定到上方"}
           >
             📌
           </button>
@@ -146,10 +135,17 @@ function VarNode({
   );
 }
 
-/** The last steps of a path, which name the value: `…['service'].level`. */
-function tail(path: string): string {
-  const parts = path.match(/\.[A-Za-z_]\w*|\[[^\]]+\]|^[A-Za-z_]\w*/g) ?? [path];
-  return (parts.length > 2 ? "…" : "") + parts.slice(-2).join("");
+/** Whether `path` lies inside `outer` (a dict entry, item or field of it, at any depth). */
+function isInside(path: string, outer: string): boolean {
+  return path.length > outer.length && path.startsWith(outer) && ".[".includes(path[outer.length]);
+}
+
+/** A path as a trail a player can read: `lucy › sexual_techniques › service › level`. */
+function crumbs(path: string): string {
+  const parts = (path.match(/^[A-Za-z_]\w*|\.[A-Za-z_]\w*|\[[^\]]+\]/g) ?? [path]).map((p) =>
+    p.replace(/^\./, "").replace(/^\[\s*(['"]?)(.*)\1\s*\]$/, "$2"),
+  );
+  return (parts.length > 4 ? "… › " : "") + parts.slice(-4).join(" › ");
 }
 
 type Row = VarValue & { path: string };
@@ -220,7 +216,7 @@ export function WatchPanel() {
           <h4 className="var-group">固定</h4>
           <div className="var-tree">
             {watch.map((p) => (
-              <VarNode key={p} label={tail(p)} path={p} value={varValues[p]} pinnedRow />
+              <VarNode key={p} label={crumbs(p)} path={p} value={varValues[p]} />
             ))}
           </div>
         </>
@@ -234,7 +230,7 @@ export function WatchPanel() {
           </h4>
           <div className="var-tree">
             {inside.slice(0, 100).map((r) => (
-              <VarNode key={r.path} label={tail(r.path)} path={r.path} value={r} />
+              <VarNode key={r.path} label={crumbs(r.path)} path={r.path} value={r} />
             ))}
           </div>
         </>

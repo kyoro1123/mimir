@@ -8,7 +8,6 @@ learns transitions it observes, and serves thumbnails.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import gzip
 import json
@@ -224,9 +223,7 @@ class GameSession:
     async def push_helpers(self) -> None:
         """Hand the player's helpers to the agent: they live only as long as the game runs."""
         if self.connected:
-            meta = self.project.meta
-            await self.agent_post("/unlock", {"on": meta["unlock"]})
-            await self.agent_post("/setfrozen", {"frozen": meta["frozen"]})
+            await self.agent_post("/unlock", {"on": self.project.meta["unlock"]})
 
     async def set_var(self, name: str, value: str) -> None:
         await self.agent_post("/setvar", {"name": name, "value": value})
@@ -278,10 +275,6 @@ class ListBody(BaseModel):
 
 class UnlockBody(BaseModel):
     on: bool
-
-
-class FrozenBody(BaseModel):
-    frozen: dict[str, str]  # variable path -> Python literal
 
 
 def pick_folder() -> str | None:
@@ -422,7 +415,6 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             "snapshots": s.project.meta["snapshots"],
             "favorites": s.project.meta["favorites"],
             "watch": s.project.meta["watch"],
-            "frozen": s.project.meta["frozen"],
             **status_msg(),
         }
 
@@ -464,20 +456,6 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
         s.project.save_meta()
         await s.push_helpers()
         await broadcast(s.status_msg())
-        return {"ok": True}
-
-    @app.put("/api/frozen")
-    async def set_frozen(body: FrozenBody) -> dict[str, Any]:
-        s = session()
-        for path, text in body.frozen.items():
-            try:
-                ast.literal_eval(text)
-            except (ValueError, SyntaxError) as e:
-                raise HTTPException(400, f"{path} 的值不能冻结（只支持数字、文字、列表等简单值）：{text}") from e
-        s.project.meta["frozen"] = body.frozen
-        s.project.save_meta()
-        await s.push_helpers()
-        await broadcast({"type": "frozen", "frozen": body.frozen})
         return {"ok": True}
 
     @app.get("/api/vars/search")
