@@ -131,7 +131,7 @@ function UsedIn({ places }: { places: Impact[] }) {
   return (
     <div className="used-in">
       <CornerDownRight size={12} />
-      之后用到
+      用在
       {places.map((p) => (
         <button key={p.key} className="node-chip" onClick={() => open(p.key)}>
           <RectangleHorizontal size={11} />
