@@ -15,7 +15,7 @@ const NOT_VARS = new Set(
   ).split(" "),
 );
 
-function VarToken({ text }: { text: string }) {
+export function VarToken({ text }: { text: string }) {
   const name = text.replace(/^store\./, "");
   const value = useStore((s) => s.varValues[name]);
   const connected = useStore((s) => s.status.connected);
@@ -48,7 +48,8 @@ export function Code({ text, className }: { text: string; className?: string }) 
   for (const m of text.matchAll(TOKEN)) {
     const tok = m[0];
     const after = text.slice(m.index! + tok.length).trimStart();
-    const isVar = /^[A-Za-z_]/.test(tok) && !NOT_VARS.has(tok.split(".")[0]) && !after.startsWith("(");
+    const keyword = after.startsWith("=") && !after.startsWith("=="); // f(x, left=True)
+    const isVar = /^[A-Za-z_]/.test(tok) && !NOT_VARS.has(tok.split(".")[0]) && !after.startsWith("(") && !keyword;
     if (!isVar) {
       plain += tok;
       continue;

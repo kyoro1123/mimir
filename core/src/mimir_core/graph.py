@@ -102,6 +102,9 @@ class StoryGraph:
     roots: list[str]
     stats: dict[str, Any]
     groups: list[dict[str, Any]] = field(default_factory=list)
+    # Variable -> keys of the nodes whose conditions read it / whose code assigns it.
+    readers: dict[str, list[str]] = field(default_factory=dict)
+    writers: dict[str, list[str]] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -571,10 +574,19 @@ class _Builder:
 
     @staticmethod
     def _branch_ctx(ctx: Any, e: Edge, fanout: int) -> Any:
+        """(kind, joined text, last condition, steps): the branch decisions on
+        the way from the node's start, each step a choice / condition / screen."""
         if fanout < 2 or e.kind not in ("choice", "condition", "screen"):
             return ctx
         text = e.text if not ctx or not ctx[1] else f"{ctx[1]} → {e.text}"
-        return (e.kind, text, e.cond)
+        # A step's `cond` is the expression that must hold (None: none, or an
+        # else branch); `text` is what the player sees (choice, screen).
+        cond = e.cond if e.cond != "True" else None
+        if e.kind == "condition" and cond is None and e.text not in (None, "else"):
+            cond = e.text  # the fall-through past an `if`: "not (...)"
+        step = {"kind": e.kind, "text": None if e.kind == "condition" else e.text, "cond": cond}
+        steps = (ctx[3] if ctx else ()) + (step,)
+        return (e.kind, text, e.cond, steps)
 
     # -------------------------------------------------------- 4. content
 
@@ -690,13 +702,13 @@ class _Builder:
                     kind = e.kind
                     if ctx and kind not in ("dynamic", "call", "screen"):
                         kind = ctx[0]
-                    text, cond = (ctx[1], ctx[2]) if ctx else (e.text, e.cond)
+                    text, cond, steps = (ctx[1], ctx[2], list(ctx[3])) if ctx else (e.text, e.cond, [])
                     if tgt in out:
                         prev = out[tgt]
                         if text and prev["text"] and text not in prev["text"]:
                             prev["text"] = prev["text"] + " / " + text
                         continue
-                    out[tgt] = {"to": tgt, "kind": kind, "text": text, "cond": cond}
+                    out[tgt] = {"to": tgt, "kind": kind, "text": text, "cond": cond, "steps": steps}
                 if sid in self.dynamic_exits:
                     out.setdefault("?" + sid, {"to": None, "kind": "dynamic",
                                                "text": self.stmts[sid].get("target"), "cond": None})

@@ -2,7 +2,7 @@
 
 Layout (per game):
     %LOCALAPPDATA%/Mimir/games/<game_id>/
-        meta.json          fingerprint, snapshots, learned edges, favorites, watched variables
+        meta.json          fingerprint, snapshots, learned edges, the player's lists and helpers
         export.json.gz     raw agent export (single source of truth)
         thumbs/            thumbnail cache
 """
@@ -71,6 +71,8 @@ class Project:
         meta.setdefault("learned", [])  # [[from_key, to_key], ...]
         meta.setdefault("favorites", [])  # node keys, in the order the player added them
         meta.setdefault("watch", [])  # variable paths the player watches
+        meta.setdefault("unlock", False)  # offer every menu choice, whatever its condition
+        meta.setdefault("frozen", {})  # variable path -> value (a Python literal) kept in place
         return meta
 
     def save_meta(self) -> None:

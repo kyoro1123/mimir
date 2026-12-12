@@ -5,6 +5,7 @@ import {
   MiniMap,
   ReactFlow,
   useReactFlow,
+  useViewportStore,
   type Edge,
   type NodeMouseHandler,
 } from "@xyflow/react";
@@ -178,11 +179,14 @@ export function Flow() {
     if (follow) lastCentered.current = null;
   }, [follow]);
 
-  // Back from the local sheet: show the node that was in focus there.
+  // Keep the node in focus in the middle whenever the canvas changes size
+  // (mounting, a panel or the details opening or closing).
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
   useEffect(() => {
-    const k = useStore.getState().selected;
-    if (k) centerOn(k);
-  }, []);
+    const k = useStore.getState().selected ?? useStore.getState().status.current;
+    if (width && k) centerOn(k);
+  }, [width, height, centerOn]);
 
   // Explicit focus requests (drawer links, "locate" button).
   useEffect(() => {

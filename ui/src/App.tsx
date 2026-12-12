@@ -21,6 +21,7 @@ function TopBar() {
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
   const notify = useStore((s) => s.notify);
+  const setUnlock = useStore((s) => s.setUnlock);
 
   const cur = status.current ? nodes[status.current] : null;
   const dot = !live ? "off" : status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
@@ -50,10 +51,19 @@ function TopBar() {
         <span className={`dot ${dot}`} />
         <span className="status-text">{text}</span>
         {status.tainted && status.connected && (
-          <span className="warn" title="当前状态来自直接跳转或改过变量，可能与正常游玩不一致">状态不精确</span>
+          <span className="warn" title="当前状态来自直接跳转或改过变量，可能和正常游玩不一样">状态不精确</span>
         )}
       </div>
       <div className="actions">
+        {status.game && (
+          <button
+            className={status.unlock ? "active" : ""}
+            onClick={() => setUnlock(!status.unlock)}
+            title="打开后，游戏里所有菜单选项都能选，不满足条件的选项前面标 »（不会写进存档）"
+          >
+            {status.unlock ? "🔓 选项已解锁" : "🔒 解锁选项"}
+          </button>
+        )}
         {status.game && !status.connected && (
           <button
             onClick={() =>

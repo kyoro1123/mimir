@@ -8,6 +8,7 @@ learns transitions it observes, and serves thumbnails.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import gzip
 import json
@@ -24,6 +25,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .impact import node_vars
 from .library import Library
 from .project import Project
 from .thumbs import is_image, make_thumb, thumb_path
@@ -73,7 +75,7 @@ class GameSession:
     def status_msg(self) -> dict[str, Any]:
         return {"type": "status", "game": self.game_info(), "connected": self.connected,
                 "status": self.status, "current": self.current, "main_menu": self.main_menu,
-                "tainted": self.tainted}
+                "tainted": self.tainted, "unlock": self.project.meta["unlock"]}
 
     # ------------------------------------------------------------ agent link
 
@@ -107,6 +109,7 @@ class GameSession:
                         self.connected = True
                         await self.broadcast(self.status_msg())
                         await self._sync(c)
+                        await self.push_helpers()
                         await self.broadcast(self.status_msg())
                         async with c.stream("GET", "/events") as resp:
                             async for line in resp.aiter_lines():
@@ -218,6 +221,13 @@ class GameSession:
                 raise HTTPException(502, r.json().get("error", "agent error"))
             return r.json()
 
+    async def push_helpers(self) -> None:
+        """Hand the player's helpers to the agent: they live only as long as the game runs."""
+        if self.connected:
+            meta = self.project.meta
+            await self.agent_post("/unlock", {"on": meta["unlock"]})
+            await self.agent_post("/setfrozen", {"frozen": meta["frozen"]})
+
     async def set_var(self, name: str, value: str) -> None:
         await self.agent_post("/setvar", {"name": name, "value": value})
         self.tainted = True  # no longer the state a normal playthrough reaches
@@ -266,6 +276,14 @@ class ListBody(BaseModel):
     items: list[str]
 
 
+class UnlockBody(BaseModel):
+    on: bool
+
+
+class FrozenBody(BaseModel):
+    frozen: dict[str, str]  # variable path -> Python literal
+
+
 def pick_folder() -> str | None:
     """Native folder dialog, shown on this machine."""
     import tkinter
@@ -296,7 +314,7 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
         s = state["session"]
         if s is None:
             return {"type": "status", "game": None, "connected": False, "status": "waiting",
-                    "current": None, "main_menu": False, "tainted": False}
+                    "current": None, "main_menu": False, "tainted": False, "unlock": False}
         return s.status_msg()
 
     def session() -> GameSession:
@@ -404,6 +422,7 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             "snapshots": s.project.meta["snapshots"],
             "favorites": s.project.meta["favorites"],
             "watch": s.project.meta["watch"],
+            "frozen": s.project.meta["frozen"],
             **status_msg(),
         }
 
@@ -415,7 +434,7 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             raise HTTPException(404, "no such node")
         n = g.nodes[key]
         return {**n.to_json(), "beats": n.beats, "snapshot": s.project.has_snapshot(key),
-                "visited": key in s.visited}
+                "visited": key in s.visited, "vars": node_vars(g, key)}
 
     @app.post("/api/jump")
     async def jump(body: JumpBody) -> dict[str, Any]:
@@ -432,6 +451,34 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
     async def get_vars(n: Annotated[list[str] | None, Query()] = None) -> dict[str, Any]:
         """{path: {repr, type, size}}; undefined paths are left out."""
         return await session().agent_get("/vars", {"n": n or []})
+
+    @app.get("/api/eval")
+    async def eval_conditions(e: Annotated[list[str] | None, Query()] = None) -> dict[str, Any]:
+        """Is each condition true right now? null when it cannot be evaluated safely."""
+        return await session().agent_get("/eval", {"e": e or []})
+
+    @app.put("/api/unlock")
+    async def set_unlock(body: UnlockBody) -> dict[str, Any]:
+        s = session()
+        s.project.meta["unlock"] = body.on
+        s.project.save_meta()
+        await s.push_helpers()
+        await broadcast(s.status_msg())
+        return {"ok": True}
+
+    @app.put("/api/frozen")
+    async def set_frozen(body: FrozenBody) -> dict[str, Any]:
+        s = session()
+        for path, text in body.frozen.items():
+            try:
+                ast.literal_eval(text)
+            except (ValueError, SyntaxError) as e:
+                raise HTTPException(400, f"{path} 的值不能冻结（只支持数字、文字、列表等简单值）：{text}") from e
+        s.project.meta["frozen"] = body.frozen
+        s.project.save_meta()
+        await s.push_helpers()
+        await broadcast({"type": "frozen", "frozen": body.frozen})
+        return {"ok": True}
 
     @app.get("/api/vars/names")
     async def var_names() -> list[str]:

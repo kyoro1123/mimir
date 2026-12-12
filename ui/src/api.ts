@@ -2,12 +2,16 @@
 
 export type Media = { name: string; kind: "image" | "movie"; file: string; scene?: boolean; inherited?: boolean };
 
+/** One branch decision on the way out of a node. `cond`: what must hold (null: nothing, or an else branch). */
+export type Step = { kind: "choice" | "condition" | "screen"; text: string | null; cond: string | null };
+
 export type OutEdge = {
   to: string | null;
   /** screen: a button of a called screen (map, custom menu) that jumps to the label. */
   kind: "seq" | "jump" | "choice" | "condition" | "call" | "dynamic" | "screen" | "ref" | "shared" | "learned";
   text: string | null;
   cond: string | null;
+  steps?: Step[];
 };
 
 export type StoryNode = {
@@ -38,7 +42,10 @@ export type Beat =
 
 export type Impact = { key: string; title: string; var: string };
 
-export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
+/** A variable a node tests or changes, and the other nodes that test / change it. */
+export type NodeVar = { name: string; readers: string[]; writers: string[] };
+
+export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean; vars: NodeVar[] };
 
 /** A variable as the game holds it now; `size`: how many children it can expand into. */
 export type VarValue = { repr: string; type: string; size: number };
@@ -56,6 +63,8 @@ export type Status = {
   current: string | null;
   main_menu: boolean;
   tainted: boolean;
+  /** Every menu choice can be picked, whatever its condition. */
+  unlock: boolean;
 };
 
 export type GraphResponse =
@@ -71,6 +80,7 @@ export type GraphResponse =
       snapshots: string[];
       favorites: string[];
       watch: string[];
+      frozen: Record<string, string>;
     } & Status);
 
 export type LiveMsg =
@@ -81,6 +91,7 @@ export type LiveMsg =
   | { type: "snapshot"; key: string }
   | { type: "var"; name: string; value: VarValue | null }
   | { type: "graph" }
+  | { type: "frozen"; frozen: Record<string, string> }
   | { type: "game" }
   | { type: "toast"; level: "error" | "info"; text: string };
 
@@ -105,6 +116,14 @@ function post<T>(url: string, body: unknown): Promise<T> {
   }).then((r) => json<T>(r));
 }
 
+function put(url: string, body: unknown): Promise<{ ok: boolean }> {
+  return fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then((r) => json<{ ok: boolean }>(r));
+}
+
 export const api = {
   graph: () => fetch("/api/graph").then((r) => json<GraphResponse>(r)),
   node: (key: string) => fetch(`/api/node/${encodeURIComponent(key)}`).then((r) => json<NodeDetail>(r)),
@@ -117,14 +136,13 @@ export const api = {
   removeGame: (root: string) =>
     fetch(`/api/games?root=${encodeURIComponent(root)}`, { method: "DELETE" }).then((r) => json<LibraryResponse>(r)),
   pickFolder: () => post<{ path: string | null }>("/api/pick-folder", {}),
-  setList: (name: "favorites" | "watch", items: string[]) =>
-    fetch(`/api/lists/${name}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
-    }).then((r) => json<{ ok: boolean }>(r)),
+  setList: (name: "favorites" | "watch", items: string[]) => put(`/api/lists/${name}`, { items }),
   vars: (names: string[]) =>
     fetch(`/api/vars?${new URLSearchParams(names.map((n) => ["n", n]))}`).then((r) => json<Record<string, VarValue>>(r)),
+  evalConds: (exprs: string[]) =>
+    fetch(`/api/eval?${new URLSearchParams(exprs.map((e) => ["e", e]))}`).then((r) => json<Record<string, boolean | null>>(r)),
+  setUnlock: (on: boolean) => put("/api/unlock", { on }),
+  setFrozen: (frozen: Record<string, string>) => put("/api/frozen", { frozen }),
   varNames: () => fetch("/api/vars/names").then((r) => json<string[]>(r)),
   varChildren: (path: string) =>
     fetch(`/api/vars/children?p=${encodeURIComponent(path)}`).then((r) => json<VarChild[]>(r)),

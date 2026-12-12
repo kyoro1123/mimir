@@ -20,6 +20,10 @@ type State = {
   favorites: string[];
   /** Variable paths the player watches. */
   watch: string[];
+  /** Variable path -> value (a Python literal) the game keeps it at. */
+  frozen: Record<string, string>;
+  /** Is each condition true right now? null: cannot tell (not pure, or an error). */
+  evals: Record<string, boolean | null>;
   /** Last known in-game values by path; null: undefined in the game. */
   varValues: Record<string, VarValue | null>;
   /** Bumped when variables may have changed (the story moved, one was set): watchers refetch. */
@@ -55,6 +59,10 @@ type State = {
   notify: (text: string, level?: "error" | "info") => void;
   toggleFavorite: (key: string) => void;
   toggleWatch: (path: string) => void;
+  /** Freeze a variable at `value` (a Python literal), or unfreeze it with null. */
+  freeze: (path: string, value: string | null) => void;
+  setUnlock: (on: boolean) => void;
+  fetchEvals: (exprs: string[]) => Promise<void>;
   fetchVars: (paths: string[]) => Promise<void>;
   setVar: (path: string, value: string) => Promise<void>;
   setPanel: (panel: Panel | null) => void;
@@ -66,7 +74,7 @@ type State = {
   setDepth: (depth: number) => void;
 };
 
-const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
+const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, tainted: false, unlock: false };
 
 // Each load() supersedes earlier ones: layout is async, and a slow load of the
 // previous game must not overwrite the one just opened.
@@ -83,6 +91,8 @@ export const useStore = create<State>((set, get) => ({
   snapshots: new Set(),
   favorites: [],
   watch: [],
+  frozen: {},
+  evals: {},
   varValues: {},
   varTick: 0,
   panel: (localStorage.getItem("mimir.panel") as Panel | null) || null,
@@ -104,12 +114,12 @@ export const useStore = create<State>((set, get) => ({
     if (gen !== loadGeneration) return;
     const status: Status = {
       game: g.game,
-      connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, tainted: g.tainted,
+      connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, tainted: g.tainted, unlock: g.unlock,
     };
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], varValues: {}, selected: null, history: [], hIndex: -1 });
+        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], frozen: {}, evals: {}, varValues: {}, selected: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -126,6 +136,8 @@ export const useStore = create<State>((set, get) => ({
       snapshots: new Set(g.snapshots),
       favorites: g.favorites,
       watch: g.watch,
+      frozen: g.frozen,
+      evals: {},
       varValues: {},
       status,
     });
@@ -178,6 +190,9 @@ export const useStore = create<State>((set, get) => ({
       case "var":
         set((s) => ({ varValues: { ...s.varValues, [m.name]: m.value }, varTick: s.varTick + 1 }));
         break;
+      case "frozen":
+        set({ frozen: m.frozen });
+        break;
       case "graph":
         void get().load();
         break;
@@ -206,6 +221,29 @@ export const useStore = create<State>((set, get) => ({
     const next = watch.includes(path) ? watch.filter((p) => p !== path) : [...watch, path];
     set({ watch: next });
     api.setList("watch", next).catch((e) => get().notify(`监视列表保存失败：${(e as Error).message}`, "error"));
+  },
+
+  freeze: (path, value) => {
+    const frozen = { ...get().frozen };
+    if (value === null) delete frozen[path];
+    else frozen[path] = value;
+    api.setFrozen(frozen).then(
+      () => set({ frozen }),
+      (e) => get().notify(`冻结失败：${(e as Error).message}`, "error"),
+    );
+  },
+
+  setUnlock: (on) => {
+    api.setUnlock(on).then(
+      () => get().notify(on ? "已解锁全部选项：游戏里不满足条件的选项也可以选，前面标 »" : "已恢复选项的原始条件"),
+      (e) => get().notify(`设置失败：${(e as Error).message}`, "error"),
+    );
+  },
+
+  fetchEvals: async (exprs) => {
+    if (!exprs.length || !get().status.connected) return;
+    const got = await api.evalConds(exprs).catch(() => ({}) as Record<string, boolean | null>);
+    set((s) => ({ evals: { ...s.evals, ...got } }));
   },
 
   fetchVars: async (paths) => {

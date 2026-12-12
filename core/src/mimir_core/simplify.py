@@ -66,6 +66,7 @@ def eliminate_routers(g: StoryGraph) -> int:
                             "to": o["to"], "kind": o["kind"] if e["kind"] in ("seq", "jump") else e["kind"],
                             "text": _join_text(e.get("text"), o.get("text")),
                             "cond": o.get("cond") or e.get("cond"),
+                            "steps": e.get("steps", []) + o.get("steps", []),
                         })
                 pn.out = new_out
             # Annotation edges of the router move to its (first) predecessor.

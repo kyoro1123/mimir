@@ -3,7 +3,7 @@
 // bottom so the branches around it read in one direction.
 
 import { useEffect, useMemo, useState } from "react";
-import { Background, MarkerType, ReactFlow, type Edge } from "@xyflow/react";
+import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
 import { edgeStyle, nodeTypes, truncate } from "./Flow";
 import { layoutLocal, NODE_H, NODE_W, type Positions } from "./layout";
 import type { CardNode } from "./NodeCard";
@@ -22,6 +22,9 @@ export function LocalFlow() {
   const jumpTo = useStore((s) => s.jumpTo);
   const focus = selected ?? current;
   const [local, setLocal] = useState<Local | null>(null);
+  const rf = useReactFlow();
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
 
   useEffect(() => {
     if (!focus || !nodes[focus]) return setLocal(null);
@@ -31,6 +34,21 @@ export function LocalFlow() {
       alive = false;
     };
   }, [nodes, focus, depth]);
+
+  // The node in focus in the middle, zoomed out (up to 1:1) far enough to
+  // show its neighbourhood: after every refocus, depth change or resize.
+  useEffect(() => {
+    if (!local || !width || !height) return;
+    const ps = Object.values(local.positions);
+    const p = local.positions[local.focus];
+    const cx = p.x + NODE_W / 2;
+    const cy = p.y + NODE_H / 2;
+    // Half extents around the focus, so it can sit in the middle.
+    const hw = Math.max(...ps.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.x + NODE_W - cx)))) + 40;
+    const hh = Math.max(...ps.map((q) => Math.max(Math.abs(q.y - p.y), Math.abs(q.y + NODE_H - cy)))) + 40;
+    const zoom = Math.max(0.1, Math.min(1, width / (2 * hw), height / (2 * hh)));
+    void rf.setCenter(cx, cy, { zoom, duration: 300 });
+  }, [local, width, height, rf]);
 
   const rfNodes: CardNode[] = useMemo(
     () =>
@@ -76,7 +94,6 @@ export function LocalFlow() {
 
   return (
     <ReactFlow
-      key={`${local.focus}/${local.depth}`} // a new focus fits the view again
       nodes={rfNodes}
       edges={rfEdges}
       nodeTypes={nodeTypes}
@@ -85,8 +102,6 @@ export function LocalFlow() {
       nodesConnectable={false}
       nodesDraggable={false}
       zoomOnDoubleClick={false}
-      fitView
-      fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
       minZoom={0.1}
       maxZoom={2}
       proOptions={{ hideAttribution: true }}

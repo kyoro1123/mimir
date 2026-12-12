@@ -14,6 +14,7 @@
 from __future__ import print_function
 
 import ast
+import copy
 import gzip
 import inspect
 import io
@@ -504,10 +505,71 @@ def var_children(path):
     ]
 
 
-def saved_var_names():
-    """What saves hold: store variables changed since the game started (as
-    Ren'Py's own Variable Viewer lists them), plus persistent data."""
-    names = set()
+def _assigned_names(src):
+    """Module-level names a python block assigns, and names its functions
+    declare `global`: the store variables it defines."""
+    try:
+        tree = ast.parse(src)
+    except Exception:
+        return set()
+    out = set()
+
+    def target(t):
+        if isinstance(t, ast.Name):
+            out.add(t.id)
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            for e in t.elts:
+                target(e)
+
+    def block(stmts):
+        for st in stmts:
+            if isinstance(st, (ast.FunctionDef, ast.ClassDef)) or type(st).__name__ == "AsyncFunctionDef":
+                continue
+            if isinstance(st, ast.Assign):
+                for t in st.targets:
+                    target(t)
+            elif isinstance(st, ast.AugAssign) or type(st).__name__ == "AnnAssign":
+                target(st.target)
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                sub = getattr(st, field, None)
+                if isinstance(sub, list):
+                    block(sub)
+
+    block(tree.body)
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Global):
+            out.update(n.names)
+    return out
+
+
+_defined = {"names": None}
+
+
+def _game_defined_names():
+    """Variables the game's own script defines (define, default, python blocks)."""
+    if _defined["names"] is None:
+        names = set()
+        for node in list(renpy.game.script.namemap.values()):
+            if _is_engine_file(getattr(node, "filename", None)):
+                continue
+            t = type(node).__name__
+            store = getattr(node, "store", "store") or "store"
+            prefix = "" if store == "store" else store[len("store."):] + "."
+            if t in ("Define", "Default"):
+                names.add(prefix + node.varname)
+            elif t in ("Python", "EarlyPython"):
+                code = getattr(node, "code", None)
+                for n in _assigned_names(getattr(code, "source", None) or ""):
+                    names.add(prefix + n)
+        _defined["names"] = names
+    return _defined["names"]
+
+
+def var_names():
+    """Every variable worth showing a player: what saves hold (store variables
+    changed since the game started), everything the game's script defines,
+    and persistent data. Modules, classes and functions are left out."""
+    names = set(_game_defined_names())
     for sn, d in renpy.python.store_dicts.items():
         if sn.startswith("store._"):
             continue
@@ -518,7 +580,84 @@ def saved_var_names():
     for k in vars(renpy.game.persistent):
         if not k.startswith("_"):
             names.add("persistent." + k)
-    return sorted(names)
+    out = []
+    for n in names:
+        try:
+            v = var_get(n)
+        except Exception:
+            continue
+        if not (inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v)):
+            out.append(n)
+    return sorted(out)
+
+
+# Conditions are only evaluated when they cannot change anything: calls are
+# limited to these side-effect-free builtins and methods.
+_PURE_CALLS = set("int float str len bool getattr hasattr min max abs round any all sorted set list dict tuple".split())
+_PURE_METHODS = set("get keys values items count index startswith endswith lower upper".split())
+
+
+def _is_pure(expr):
+    try:
+        tree = ast.parse(expr.strip(), mode="eval")
+    except Exception:
+        return False
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            f = n.func
+            if not ((isinstance(f, ast.Name) and f.id in _PURE_CALLS)
+                    or (isinstance(f, ast.Attribute) and f.attr in _PURE_METHODS)):
+                return False
+        elif isinstance(n, ast.Lambda) or type(n).__name__ in ("NamedExpr", "Yield", "Await"):
+            return False
+    return True
+
+
+def eval_conditions(exprs):
+    """{expr: True / False, or None when it cannot be evaluated safely}."""
+    out = {}
+    for e in exprs:
+        try:
+            out[e] = bool(renpy.python.py_eval(e)) if _is_pure(e) else None
+        except Exception:
+            out[e] = None
+    return out
+
+
+# Player helpers: choices whose condition fails can still be picked, and
+# frozen variables keep their value (stamina, money...). Neither is saved.
+
+_helpers = {"unlock": False, "frozen": {}}
+
+
+def _menu_hook(orig):
+    def menu(items, *args, **kwargs):
+        if _helpers["unlock"]:
+            opened = []
+            for label, cond, value in items:
+                if value is not None and cond not in (None, "True"):
+                    try:
+                        ok = renpy.python.py_eval(cond)
+                    except Exception:
+                        ok = False
+                    if not ok:
+                        label = u"\u00bb " + label  # mark the choices the game would not offer
+                    cond = "True"
+                opened.append((label, cond, value))
+            items = opened
+        return orig(items, *args, **kwargs)
+
+    menu._mimir = True
+    return menu
+
+
+def _apply_frozen():
+    for path, value in list(_helpers["frozen"].items()):
+        try:
+            if var_get(path) != value:
+                var_set(path, copy.deepcopy(value))
+        except Exception:
+            pass
 
 
 def _run_command(cmd):
@@ -538,6 +677,18 @@ def _run_command(cmd):
         publish({"evt": "loading", "slot": slot})
         R.load(slot)  # does not return on success
         raise Exception("load refused (save token check?)")
+
+    if op == "unlock":
+        _helpers["unlock"] = bool(cmd.get("on"))
+        return
+
+    if op == "setfrozen":
+        frozen = {}
+        for path, text in (cmd.get("frozen") or {}).items():
+            frozen[path] = ast.literal_eval(text)
+        _helpers["frozen"] = frozen
+        _apply_frozen()
+        return
 
     if op == "setvar":
         try:
@@ -617,6 +768,7 @@ def periodic():
             publish({"evt": "error", "id": cmd.get("id"), "op": cmd.get("op"), "error": text_type(e)})
             _log("command failed: %s" % traceback.format_exc())
 
+    _apply_frozen()
     _track_position()
 
 
@@ -675,7 +827,9 @@ class Handler(BaseHTTPRequestHandler):
                 info = dict((n, var_info(n)) for n in q.get("n", []))
                 return self._send(200, dict((n, v) for n, v in info.items() if v is not None))
             if url.path == "/vars/names":
-                return self._send(200, saved_var_names())
+                return self._send(200, var_names())
+            if url.path == "/eval":
+                return self._send(200, eval_conditions(q.get("e", [])))
             if url.path == "/vars/children":
                 return self._send(200, var_children(q["p"][0]))
             if url.path == "/seen":
@@ -702,7 +856,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op not in ("jump", "save", "load", "undo", "setvar"):
+        if op not in ("jump", "save", "load", "undo", "setvar", "unlock", "setfrozen"):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()
@@ -781,4 +935,6 @@ def start():
         if getattr(cb, "__module__", None) == __name__ and getattr(cb, "__name__", None) == "periodic":
             cbs.remove(cb)
     cbs.append(periodic)
+    if not getattr(renpy.exports.menu, "_mimir", False):
+        renpy.exports.menu = _menu_hook(renpy.exports.menu)
     _start_server()

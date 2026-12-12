@@ -89,7 +89,7 @@ def test_branch_that_skips_content_but_reaches_same_label_is_flavor():
     g = build(stmts, ["start", "next"])
     assert list(g.nodes) == ["start", "next"]
     assert [b["type"] for b in g.nodes["start"].beats] == ["choice"]
-    assert g.nodes["start"].out == [{"to": "next", "kind": "seq", "text": None, "cond": None}]
+    assert g.nodes["start"].out == [{"to": "next", "kind": "seq", "text": None, "cond": None, "steps": []}]
 
 
 def test_statement_to_node_covers_folded_statements():
@@ -164,7 +164,15 @@ def test_exit_edges_carry_the_in_node_choice():
         "secret": label("ss"), "ss": say("rs"), "rs": ret(),
     }
     g = build(stmts, ["start", "secret"])
-    assert g.nodes["start"].out == [{"to": "secret", "kind": "choice", "text": "Follow her", "cond": None}]
+    assert g.nodes["start"].out == [
+        {
+            "to": "secret",
+            "kind": "choice",
+            "text": "Follow her",
+            "cond": None,
+            "steps": [{"kind": "choice", "text": "Follow her", "cond": None}],
+        }
+    ]
 
 
 def test_long_label_routes_that_merge_later_stay_branches():
@@ -216,3 +224,27 @@ def test_condition_variables():
     from mimir_core.impact import _cond_vars
 
     assert _cond_vars("kim.love >= 5 and not store.broke and name == 'kim'") == {"kim.love", "broke", "name"}
+    assert _cond_vars('callable(f) and int(getattr(store, "quest", 0)) == 4 and g(x, left=True)') == {"f", "quest", "x"}
+
+
+def test_exit_edges_list_their_branch_steps():
+    stmts = {
+        "start": label("m"),
+        "m": menu([("Kiss", "if"), ("Leave", "jl")]),
+        "if": iff([("kim_love >= 5", "jk"), ("True", "jl2")]),
+        "jk": jump("kiss"),
+        "jl": jump("leave"),
+        "jl2": jump("leave"),
+        "kiss": label("s1"),
+        "s1": say("r1"),
+        "r1": ret(),
+        "leave": label("s2"),
+        "s2": say("r2"),
+        "r2": ret(),
+    }
+    g = build(stmts, ["start", "kiss", "leave"])
+    kiss = next(e for e in g.nodes["start"].out if e["to"] == "kiss")
+    assert [(s["kind"], s["text"], s["cond"]) for s in kiss["steps"]] == [
+        ("choice", "Kiss", None),
+        ("condition", None, "kim_love >= 5"),
+    ]

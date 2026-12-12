@@ -37,6 +37,8 @@ function VarNode({
   level?: number;
   onRemove?: () => void;
 }) {
+  const frozen = useStore((s) => (path ? s.frozen[path] : undefined));
+  const freeze = useStore((s) => s.freeze);
   const connected = useStore((s) => s.status.connected);
   const varTick = useStore((s) => s.varTick);
   const setVar = useStore((s) => s.setVar);
@@ -110,6 +112,15 @@ function VarNode({
         </span>
         {value && <span className="var-type">{value.type}</span>}
         {shown}
+        {onRemove && value && path && (
+          <button
+            className={`icon small freeze ${frozen !== undefined ? "on" : ""}`}
+            onClick={() => freeze(path, frozen !== undefined ? null : value.repr)}
+            title={frozen !== undefined ? `已冻结在 ${frozen}，点击解冻` : "冻结：游戏里一直保持现在的值（体力、金钱等）"}
+          >
+            ❄
+          </button>
+        )}
         {onRemove && (
           <button className="icon small" onClick={onRemove} aria-label="取消监视" title="取消监视">
             ✕
@@ -176,8 +187,8 @@ export function WatchPanel() {
       </div>
       {watch.length === 0 ? (
         <p className="muted small">
-          搜索变量并加入监视后，可以展开列表和对象、点击数值修改。剧情推进时数值会自动刷新，变化的会高亮。
-          右侧节点详情里的变量，鼠标悬停看值，点击复制变量名。
+          搜索变量并加入监视后，可以展开列表和对象、点击数值修改，或用 ❄ 冻结（比如体力、金钱一直不减）。
+          剧情推进时数值会自动刷新，变化的会高亮。右侧节点详情里的「修改」会把变量加到这里。
         </p>
       ) : (
         <div className="var-tree">

@@ -25,16 +25,24 @@ NOT_VARS = set(keyword.kwlist) | {
 MAX_PLACES = 6
 
 
+RE_STORE_GETATTR = re.compile(r"""getattr\(\s*store\s*,\s*['"](\w+)['"]""")
+
+
 def _cond_vars(cond: str | None) -> set[str]:
+    """Variables a condition reads. Called names (functions) and keyword
+    arguments are not variables; `getattr(store, "x", ...)` reads `x`."""
     if not cond or cond == "True":
         return set()
+    out = set(RE_STORE_GETATTR.findall(cond))
     # Drop string literals so 'kim' in "..." is not read as a variable.
     cond = re.sub(r"""(['"]).*?\1""", "", cond)
-    out = set()
     for m in RE_IDENT.finditer(cond):
         name = m.group(1).removeprefix("store.")
-        if name.split(".")[0] not in NOT_VARS:
-            out.add(name)
+        after = cond[m.end():].lstrip()
+        called_or_keyword = after.startswith("(") or (after.startswith("=") and not after.startswith("=="))
+        if name.split(".")[0] in NOT_VARS or called_or_keyword:
+            continue
+        out.add(name)
     return out
 
 
@@ -58,6 +66,19 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
             for v in _cond_vars(c):
                 if key not in readers[v]:
                     readers[v].append(key)
+
+    writers: dict[str, list[str]] = defaultdict(list)
+    for sid, st in ex["stmts"].items():
+        key = g.stmt_to_node.get(sid)
+        if st["t"] != "Python" or key not in g.nodes:
+            continue
+        for line in (st.get("code") or "").splitlines():
+            m = RE_ASSIGN.match(line)
+            if m:
+                var = m.group(1).removeprefix("store.")
+                if key not in writers[var]:
+                    writers[var].append(key)
+    g.readers, g.writers = dict(readers), dict(writers)
 
     key_items = 0
     for node in g.nodes.values():
@@ -97,3 +118,29 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
     }
     g.stats["impact"] = stats
     return stats
+
+
+def node_vars(g: StoryGraph, key: str) -> list[dict[str, Any]]:
+    """Variables a node's branches test or its choices change, with the other
+    nodes that test (`readers`) and change (`writers`) them."""
+    n = g.nodes[key]
+    names: set[str] = set()
+    for e in n.out:
+        for step in e.get("steps") or []:
+            names |= _cond_vars(step["cond"])
+        names |= _cond_vars(e.get("cond"))
+    for beat in n.beats:
+        for item in beat.get("items", []):
+            names |= _cond_vars(item.get("cond"))
+            for line in item.get("effects", []):
+                m = RE_ASSIGN.match(line)
+                if m:
+                    names.add(m.group(1).removeprefix("store."))
+    return [
+        {
+            "name": v,
+            "readers": [k for k in g.readers.get(v, []) if k != key],
+            "writers": [k for k in g.writers.get(v, []) if k != key],
+        }
+        for v in sorted(names)
+    ]
