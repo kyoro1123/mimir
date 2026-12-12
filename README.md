@@ -17,8 +17,10 @@ docs/    设计文档（system-design.md），含待办
 ```sh
 cd ui && npm install
 npm run tauri dev      # 开发：打开 Mimir 窗口，界面改动热更新
-npm run tauri build    # 打包
+npm run release        # 发布：ui/release/Mimir-<版本>-windows-x64.zip
 ```
+
+发布包是便携版：解压出 `Mimir.exe` 和一个空的 `data/`，双击就能用，不需要 Python 或 Node。Windows 10 上如果没有 WebView2，启动时会提示去下载。
 
 在窗口里添加游戏文件夹（含 `game/` 的那一层），然后点「启动游戏」。第一次连接时 Agent 会导出剧情结构，之后不启动游戏也能浏览流程图。从游戏库移除游戏时，会把 Agent 文件一并清理掉。
 

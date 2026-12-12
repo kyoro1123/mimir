@@ -35,8 +35,32 @@ fn mica(window: tauri::WebviewWindow) -> bool {
     return false;
 }
 
+/// Windows 11 ships WebView2; a Windows 10 machine may not have it, and then
+/// there is no page to explain anything: say so natively and offer the download.
+#[cfg(target_os = "windows")]
+fn webview_missing() -> bool {
+    if tauri::webview_version().is_ok() {
+        return false;
+    }
+    let yes = rfd::MessageDialog::new()
+        .set_title("Mimir")
+        .set_description("Mimir 需要 Microsoft Edge WebView2 运行时。\n打开下载页面？")
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show();
+    if yes == rfd::MessageDialogResult::Yes {
+        let _ = std::process::Command::new("explorer")
+            .arg("https://developer.microsoft.com/microsoft-edge/webview2/")
+            .spawn();
+    }
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    if webview_missing() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())

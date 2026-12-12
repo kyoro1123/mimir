@@ -5,6 +5,7 @@ __pycache__/
 # Node / frontend
 node_modules/
 dist/
+release/
 
 # Ren'Py compiled output of our agent (test copies)
 *.rpyc

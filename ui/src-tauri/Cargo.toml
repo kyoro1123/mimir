@@ -26,4 +26,5 @@ panic = "abort"
 strip = true
 
 [target.'cfg(windows)'.dependencies]
+rfd = "0.18"
 window-vibrancy = "0.8.1"

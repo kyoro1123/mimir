@@ -239,13 +239,16 @@ StoryNode {
 
 ---
 
-## 9. 待办
+## 9. 打包分发
 
-### 打包分发
+- `npm run release`（`ui/scripts/release.ps1`）：`tauri build --no-bundle` 生成 `Mimir.exe`，和一个空的 `data/` 一起打成 `ui/release/Mimir-<版本>-windows-x64.zip`。解压即用；有 `data/` 时游戏库和缓存都放在里面，整个文件夹可以随身带走。不出安装包。
+- WebView2：Windows 11 自带。缺失时（部分 Windows 10）启动前弹出系统对话框，提供下载页面。不打包固定版 WebView2（会多出 100 多 MB）。
+- 实测（0.1.0）：exe 7.0 MB，zip 7.0 MB（前端资源在 exe 里已压缩）；空游戏库时内存约 220 MB（壳 15 MB，其余是 WebView2 各进程）。第一次 release 构建约 20 分钟。
+- 同一时间只运行一个 Mimir：开发版带调试参数启动时，WebView2 不允许参数不同的第二个实例共用数据目录，后启动的会直接退出。
 
-- `tauri build` 生成单个 exe，发布时打成 zip：`Mimir.exe` 加一个空的 `data/`，解压即用。可选再出 NSIS 安装包。
-- 启动时检测 WebView2：Windows 11 自带；Windows 10 上缺失就提示并给出下载链接。不打包固定版 WebView2（会多出 100 多 MB）。
-- 验收：在没装 Python 和 Node 的干净 Windows 上，解压就能用。实测体积（目标 5–10 MB）和内存，与开发版对照（开发版：壳 5 MB，WebView 约 430 MB）。
+## 10. 待办
+
+- 在没装 Python、Node 的干净 Windows 10 上验证 WebView2 提示。
 
 ### 已知问题
 
