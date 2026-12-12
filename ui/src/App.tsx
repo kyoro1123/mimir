@@ -1,4 +1,4 @@
-// Layout: top bar (game, browsing, status, game actions; the title bar on desktop); a left rail that
+// Layout: top bar (game, browsing, status, game actions; also the title bar); a left rail that
 // opens the favorites or variables panel; the canvas, with its own view tools;
 // the selected node's details on the right.
 
@@ -6,7 +6,7 @@ import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "rea
 import { ReactFlowProvider } from "@xyflow/react";
 import { Braces, LocateFixed, Lock, LockOpen, Play, Star, type LucideIcon } from "lucide-react";
 import { api } from "./api";
-import { desktop, WindowControls } from "./desktop";
+import { WindowControls } from "./desktop";
 import { Drawer } from "./Drawer";
 import { FavoritesPanel } from "./Favorites";
 import { Flow } from "./Flow";
@@ -30,7 +30,7 @@ function TopBar() {
   const text = status.connected
     ? status.status === "exporting"
       ? "正在读取剧情…"
-      : status.main_menu
+      : status.mainMenu
         ? "主菜单"
         : cur
           ? cur.title
@@ -78,7 +78,7 @@ function TopBar() {
           </button>
         )}
       </div>
-      {desktop && <WindowControls />}
+      <WindowControls />
     </header>
   );
 }

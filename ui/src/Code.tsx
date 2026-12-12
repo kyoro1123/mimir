@@ -4,17 +4,11 @@
 
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { NOT_VARS } from "./core/impact";
 import { useStore } from "./store";
 
 // Strings, numbers, dotted names, then any other single character.
 const TOKEN = /(['"])(?:\\.|(?!\1)[^\\])*\1|\d[\w.]*|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|[\s\S]/g;
-const NOT_VARS = new Set(
-  (
-    "and or not in is if else elif for while lambda None True False return def class pass break continue " +
-    "import from as with try except finally raise global nonlocal del assert yield async await " +
-    "len int str float bool min max abs any all sum set list dict tuple range sorted round renpy"
-  ).split(" "),
-);
 
 /** A variable in a condition: hover shows its value now; click pins it in the variables panel. */
 function VarToken({ text }: { text: string }) {
@@ -63,7 +57,10 @@ export function Code({ text, className }: { text: string; className?: string }) 
     const tok = m[0];
     const after = text.slice(m.index! + tok.length).trimStart();
     const keyword = after.startsWith("=") && !after.startsWith("=="); // f(x, left=True)
-    const isVar = /^[A-Za-z_]/.test(tok) && !NOT_VARS.has(tok.split(".")[0]) && !after.startsWith("(") && !keyword;
+    // `store.x` is `x`; `persistent.x` is a variable too (the panel shows it).
+    const root = tok.replace(/^store\./, "").split(".")[0];
+    const named = root === "persistent" || !NOT_VARS.has(root);
+    const isVar = /^[A-Za-z_]/.test(tok) && named && !after.startsWith("(") && !keyword;
     if (!isVar) {
       plain += tok;
       continue;

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
+import { api, type GameEntry, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
 export type Panel = "favorites" | "vars";
@@ -80,7 +80,7 @@ type State = {
   setDepth: (depth: number) => void;
 };
 
-const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, unlock: false };
+const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, mainMenu: false, unlock: false };
 
 // Each load() supersedes earlier ones: layout is async, and a slow load of the
 // previous game must not overwrite the one just opened.
@@ -116,15 +116,11 @@ export const useStore = create<State>((set, get) => ({
 
   load: async () => {
     const gen = ++loadGeneration;
-    const g: GraphResponse = await api.graph();
+    const g = await api.story();
     if (gen !== loadGeneration) return;
-    const status: Status = {
-      game: g.game,
-      connected: g.connected, status: g.status, current: g.current, main_menu: g.main_menu, unlock: g.unlock,
-    };
-    if (!g.ready) {
-      // No game open, or not exported yet: nothing to draw.
-      set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
+    if (!g) {
+      // No game open, or not exported yet: nothing to draw. (Status comes live.)
+      set({ loading: false, build: null, nodes: {}, positions: null, groups: [],
         visited: new Set(), snapshots: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
       return;
     }
@@ -144,7 +140,6 @@ export const useStore = create<State>((set, get) => ({
       pins: g.watch,
       evals: {},
       varValues: {},
-      status,
     });
   },
 

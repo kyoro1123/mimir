@@ -1,4 +1,4 @@
-// Types of what Mimir serves the UI, and the calls (core/app.ts).
+// What the UI gets from Mimir's logic (core/), and the calls themselves (core/app.ts).
 export type Media = { name: string; kind: "image" | "movie"; file: string; scene?: boolean; inherited?: boolean };
 
 /** One branch decision on the way out of a node. `cond`: what must hold (null: nothing, or an else branch). */
@@ -21,7 +21,7 @@ export type StoryNode = {
   lines: number;
   loop: boolean;
   choices: number;
-  key_choices: number;
+  keyChoices: number;
   file: string | null;
   line: number | null;
   /** Scene group id: a contiguous run of related labels in one source file. */
@@ -59,24 +59,22 @@ export type Status = {
   connected: boolean;
   status: "waiting" | "exporting" | "ready";
   current: string | null;
-  main_menu: boolean;
+  mainMenu: boolean;
   /** Every menu choice can be picked, whatever its condition. */
   unlock: boolean;
 };
 
-export type GraphResponse =
-  | ({ ready: false } & Status)
-  | ({
-      ready: true;
-      build: { name: string | null; version: string | null; renpy: string | null };
-      nodes: StoryNode[];
-      groups: SceneGroup[];
-      visited: string[];
-      snapshots: string[];
-      favorites: string[];
-      /** Pinned variable paths. */
-      watch: string[];
-    } & Status);
+/** The open game's story, once exported; with what the player has kept of it. */
+export type Story = {
+  build: { name: string | null; version: string | null; renpy: string | null };
+  nodes: StoryNode[];
+  groups: SceneGroup[];
+  visited: string[];
+  snapshots: string[];
+  favorites: string[];
+  /** Pinned variable paths. */
+  watch: string[];
+};
 
 export type LiveMsg =
   | ({ type: "status" } & Status)

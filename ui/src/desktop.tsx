@@ -1,15 +1,10 @@
-// The desktop shell (Tauri): our own title bar, with Mica behind it on Windows 11.
-// In a plain browser none of this shows.
+// The window's own title bar buttons, with Mica behind the window on Windows 11.
 
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
 
-export const desktop = isTauri();
-
-if (desktop) {
-  void invoke<boolean>("mica").then((ok) => ok && document.documentElement.classList.add("mica"));
-}
+void invoke<boolean>("mica").then((ok) => ok && document.documentElement.classList.add("mica"));
 
 export function WindowControls() {
   const w = getCurrentWindow();

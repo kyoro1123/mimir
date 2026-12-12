@@ -40,7 +40,7 @@ export async function parseExport(gz: Uint8Array<ArrayBuffer>): Promise<Export> 
 /** Own keys only: a label may be called `constructor`. */
 export const has = (o: object, k: string) => Object.hasOwn(o, k);
 
-/** String order as Python sorts (they differ only around astral characters). */
+/** Plain code-unit order, the same on every machine (unlike localeCompare). */
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The first item with the smallest key. */
@@ -48,9 +48,4 @@ export function minBy<T>(items: T[], key: (x: T) => number): T {
   return items.reduce((best, x) => (key(x) < key(best) ? x : best));
 }
 
-/** Lines as Python's str.splitlines() cuts them. */
-export function splitLines(s: string): string[] {
-  const lines = s.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
-  if (lines[lines.length - 1] === "") lines.pop(); // a trailing break ends the last line
-  return lines;
-}
+

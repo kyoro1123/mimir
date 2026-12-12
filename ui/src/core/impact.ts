@@ -12,7 +12,7 @@ import { RE_ASSIGN, type StoryGraph } from "./graph";
 
 const RE_IDENT = /(?<![\p{L}\p{N}_.'"])([A-Za-z_][\p{L}\p{N}_]*(?:\.[A-Za-z_][\p{L}\p{N}_]*)*)/gu;
 const RE_STORE_GETATTR = /getattr\(\s*store\s*,\s*['"]([\p{L}\p{N}_]+)['"]/gu;
-const NOT_VARS = new Set([
+export const NOT_VARS = new Set([
   // Python keywords
   "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
   "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
@@ -61,7 +61,7 @@ export function annotateImpact(g: StoryGraph, ex: Export): void {
 
   for (const node of g.nodes.values()) {
     node.choices = 0;
-    node.key_choices = 0;
+    node.keyChoices = 0;
     for (const beat of node.beats) {
       if (beat.type !== "choice" && beat.type !== "branch") continue;
       if (beat.type === "choice") node.choices += 1;
@@ -81,7 +81,7 @@ export function annotateImpact(g: StoryGraph, ex: Export): void {
           beat.key = true;
         }
       }
-      if (beat.key) node.key_choices += 1;
+      if (beat.key) node.keyChoices += 1;
     }
   }
 }

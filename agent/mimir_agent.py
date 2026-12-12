@@ -383,7 +383,6 @@ _sub_lock = threading.Lock()
 
 
 def publish(evt):
-    evt["ts"] = time.time()
     with _sub_lock:
         subs = list(_subscribers)
     for q in subs:
@@ -684,7 +683,6 @@ def _run_command(cmd):
         slot = cmd["slot"]
         if not R.can_load(slot):
             raise Exception("no such slot: %s" % slot)
-        publish({"evt": "loading", "slot": slot})
         R.load(slot)  # does not return on success
         raise Exception("load refused (save token check?)")
 
@@ -711,8 +709,6 @@ def _run_command(cmd):
             raise Exception("unknown target: %r" % (cmd["target"],))
         if level > 1:
             raise Exception("close menus first (context nesting level %d)" % level)
-
-        publish({"evt": "jumping", "target": cmd["target"], "level": level})
         if level == 0:
             # Start fresh at the target: forget the call stack we were in.
             R.set_return_stack([])
@@ -739,8 +735,6 @@ def _track_position():
     publish({
         "evt": "pos",
         "stmt": sid(cur),
-        "file": getattr(node, "filename", None),
-        "line": getattr(node, "linenumber", None),
         "type": type(node).__name__ if node is not None else None,
         "level": level,
         "main_menu": not _in_game(),
@@ -763,11 +757,10 @@ def periodic():
     if cmd is not None:
         try:
             _run_command(cmd)
-            publish({"evt": "done", "id": cmd.get("id"), "op": cmd.get("op")})
         except _control_flow():
             raise
         except Exception as e:
-            publish({"evt": "error", "id": cmd.get("id"), "op": cmd.get("op"), "error": text_type(e)})
+            publish({"evt": "error", "op": cmd.get("op"), "error": text_type(e)})
             _log("command failed: %s" % traceback.format_exc())
 
     _track_position()
@@ -816,12 +809,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         try:
             if url.path == "/hello":
-                return self._send(200, {
-                    "agent": AGENT_VERSION, "protocol": PROTOCOL,
-                    "renpy": R.version(), "python": sys.version.split()[0],
-                    "game": getattr(renpy.config, "name", None),
-                    "pos": sid(_state["pos"]), "level": _state["level"],
-                })
+                return self._send(200, {"agent": AGENT_VERSION, "protocol": PROTOCOL})
             if url.path == "/export":
                 return self._send(200, export_gz(), "application/json", {"Content-Encoding": "gzip"})
             if url.path == "/vars":
@@ -866,9 +854,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(400, {"error": text_type(e)})
         body["op"] = op
-        body["id"] = "%d" % (time.time() * 1000)
         _commands.put(body)
-        return self._send(202, {"queued": body["id"]})
+        return self._send(202, {})
 
     def _events(self):
         q = _queue.Queue(maxsize=1000)
@@ -879,7 +866,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            first = {"evt": "pos", "stmt": sid(_state["pos"]), "level": _state["level"], "initial": True}
+            first = {"evt": "pos", "stmt": sid(_state["pos"]), "level": _state["level"]}
             self.wfile.write(("data: %s\n\n" % json.dumps(first)).encode("utf-8"))
             self.wfile.flush()
             while True:

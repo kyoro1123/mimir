@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import type { GameEntry, GraphResponse, LiveMsg, NodeDetail, StoryNode, VarChild, VarValue } from "../api";
+import type { GameEntry, LiveMsg, NodeDetail, Story, StoryNode, VarChild, VarValue } from "../api";
 import type { Node } from "./graph";
 import { Library } from "./library";
 import { Project } from "./project";
@@ -31,7 +31,7 @@ const library = Library.load().then(async (lib) => {
 function statusMsg(): LiveMsg {
   return (
     session?.statusMsg() ?? {
-      type: "status", game: null, connected: false, status: "waiting", current: null, main_menu: false,
+      type: "status", game: null, connected: false, status: "waiting", current: null, mainMenu: false,
       unlock: false,
     }
   );
@@ -108,14 +108,13 @@ export const app = {
 
   // ------------------------------------------------------------ story
 
-  graph: async (): Promise<GraphResponse> => {
+  /** null: no game open, or not exported yet. */
+  story: async (): Promise<Story | null> => {
     await library; // the last game reopens first
     const g = session?.project.graph;
-    if (!session || !g) return { ready: false, ...statusMsg() } as GraphResponse;
+    if (!session || !g) return null;
     const { game, meta } = session.project;
     return {
-      ...(statusMsg() as Extract<LiveMsg, { type: "status" }>),
-      ready: true,
       build: { name: game.name ?? null, version: game.version ?? null, renpy: game.renpy ?? null },
       nodes: [...g.nodes.values()].map(card),
       groups: g.groups,

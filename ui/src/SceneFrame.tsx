@@ -4,7 +4,7 @@ import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 type FrameData = { title: string; count: number; hue: number; active: boolean; dim: boolean };
 export type FrameNode = Node<FrameData, "scene">;
 
-/** Background frame around one scene group (clustered by Core). */
+/** Background frame around one scene group (core/groups.ts). */
 function SceneFrameImpl({ data }: NodeProps<FrameNode>) {
   const far = useViewportStore((s) => s.transform[2] < 0.35);
   return (

@@ -51,7 +51,7 @@ export class GameSession {
   statusMsg(): LiveMsg {
     return {
       type: "status", game: { root: this.project.root, name: this.project.name }, connected: this.connected,
-      status: this.status, current: this.current, main_menu: this.mainMenu,
+      status: this.status, current: this.current, mainMenu: this.mainMenu,
       unlock: this.project.meta.unlock,
     };
   }

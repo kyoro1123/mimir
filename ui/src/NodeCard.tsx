@@ -51,8 +51,8 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
           <div className="card-meta">
             {node.lines > 0 && <span>{node.lines} 句</span>}
             {node.choices > 0 && (
-              <span className="choices" data-tip={node.key_choices ? `${node.key_choices} 个改的变量在别处被判断` : undefined}>
-                {node.key_choices > 0 && <GitBranch size={12} />}
+              <span className="choices" data-tip={node.keyChoices ? `${node.keyChoices} 个改的变量在别处被判断` : undefined}>
+                {node.keyChoices > 0 && <GitBranch size={12} />}
                 {node.choices} 个选择
               </span>
             )}

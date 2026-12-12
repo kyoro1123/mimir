@@ -11,7 +11,7 @@ function graph(spec: Record<string, string[]>, fileOf = (_k: string) => "script.
       k,
       {
         key: k, title: k.replaceAll("_", " "), labels: [k], stmts: [], beats: [], lines: 10, file: fileOf(k),
-        line: i * 10, root: null, loop: false, choices: 0, key_choices: 0, group: null, cover: null, media: [],
+        line: i * 10, root: null, loop: false, choices: 0, keyChoices: 0, group: null, cover: null, media: [],
         out: outs.map((t) => ({ to: t, kind: "jump" as const, text: null, cond: null })),
       },
     ]),

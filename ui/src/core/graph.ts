@@ -18,7 +18,7 @@
 // statement order or breadth-first (reading) order.
 
 import type { Beat, Media, OutEdge, SceneGroup, Step, StoryNode } from "../api";
-import { cmp, has, minBy, splitLines, type Export, type Stmt } from "./export";
+import { cmp, has, minBy, type Export, type Stmt } from "./export";
 
 /** Edge kinds that are story flow; "shared" (a scene called from several places)
  * and "ref" (a label named in code) are annotations on top of it. "screen" is a
@@ -34,7 +34,7 @@ const TECHNICAL_LABELS = new Set([
   "splashscreen", "before_main_menu", "main_menu", "after_load", "after_warp", "quit", "after_quit",
 ]);
 
-// \w as Python reads it: any letter or digit, not ASCII only.
+// A word character of Python code: Ren'Py names may use any letter, not ASCII only.
 const W = String.raw`[\p{L}\p{N}_]`;
 const RE_PY_JUMP = new RegExp(String.raw`renpy\.jump\(\s*['"]([^'"]+)['"]`, "gu");
 // `call screen NAME` waits for the player; `show screen` (HUDs, phone buttons) does not.
@@ -84,9 +84,6 @@ function isTechnicalLabel(name: string): boolean {
     low.endsWith("_test")
   );
 }
-
-/** Python's str() of an optional string, where the original formats it into text. */
-const str = (s: string | null | undefined) => s ?? "None";
 
 class Builder {
   stmts: Record<string, Stmt>;
@@ -207,7 +204,7 @@ class Builder {
         if (!hasElse && n) edges.push(edge(n, "condition", "else", null));
       } else if (t === "While") {
         if (exists(s.b)) edges.push(edge(s.b, "condition", s.cond ?? null, s.cond ?? null));
-        if (n) edges.push(edge(n, "condition", `not (${str(s.cond)})`, null));
+        if (n) edges.push(edge(n, "condition", `not (${s.cond})`, null));
       } else {
         let screens: string[] = [];
         if (t === "UserStatement") {
@@ -594,7 +591,7 @@ class Builder {
       for (const r of region) {
         const rs = this.stmts[r];
         if (rs.t === "Python") {
-          for (const line of splitLines(rs.code ?? "")) {
+          for (const line of (rs.code ?? "").split(/\r?\n/)) {
             if (RE_ASSIGN.test(line) && !line.includes("renpy.")) effects.push(line.trim());
           }
         } else if (SAY_TYPES.has(rs.t)) {
@@ -651,7 +648,7 @@ class Builder {
       const hs = this.stmts[head];
       nodes.set(key, {
         key, title: prettyTitle(key), labels, stmts: members, beats, media, cover: media[0] ?? null,
-        root: this.rootKind.get(head) ?? null, lines, loop: false, choices: 0, key_choices: 0,
+        root: this.rootKind.get(head) ?? null, lines, loop: false, choices: 0, keyChoices: 0,
         file: hs.f ?? null, line: hs.l ?? null, group: null, out: [],
       });
     }
@@ -734,7 +731,7 @@ class Builder {
 /** The context one step further: `e` taken out of a statement with `fanout` exits. */
 function branchCtx(ctx: Ctx, e: Edge, fanout: number): Ctx {
   if (fanout < 2 || !["choice", "condition", "screen"].includes(e.kind)) return ctx;
-  const text = !ctx || !ctx.text ? e.text : `${ctx.text} → ${str(e.text)}`;
+  const text = !ctx || !ctx.text ? e.text : `${ctx.text} → ${e.text ?? "else"}`;
   // A step's `cond` is the expression that must hold (null: none, or an else
   // branch); `text` is what the player sees (choice, screen).
   let cond = e.cond !== "True" ? e.cond : null;

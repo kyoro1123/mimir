@@ -6,7 +6,7 @@
 // script order, so labels the game reaches only through code (nothing links
 // to them) fill a few rows instead of one endless strip.
 //
-// Scene groups (runs of related labels in one source file, from Core) are
+// Scene groups (runs of related labels in one source file, core/groups.ts) are
 // compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a scene stays
 // together in a titled frame. Edges learned in play never shape the layout:
 // they would move nodes from one session to the next.
@@ -14,6 +14,7 @@
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { SceneGroup, StoryNode } from "./api";
+import { FLOW_KINDS as STORY_FLOW } from "./core/graph";
 
 export const NODE_W = 220;
 export const NODE_H = 168;
@@ -23,7 +24,8 @@ export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
 export type Layout = { positions: Positions; groups: Group[] };
 
-const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared", "ref"]);
+/** Edges that shape the global layout: the story's flow and its annotations, not what was learned in play. */
+const LAYOUT_KINDS = new Set([...STORY_FLOW, "shared", "ref"]);
 
 const elk = new ELK({ workerUrl: elkWorkerUrl });
 
@@ -170,7 +172,7 @@ async function layoutPart(
 }
 
 /** Edges a player can travel: they define neighbourhoods and hop distances. */
-export const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "learned"]);
+export const FLOW_KINDS = new Set([...STORY_FLOW, "learned"]);
 
 /**
  * Local sheet: the focus node, what leads to it and where it leads, `depth`

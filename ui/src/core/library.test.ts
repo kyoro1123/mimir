@@ -61,7 +61,7 @@ test("the agent installs and uninstalls cleanly", async () => {
 test("a learned edge is kept, but not one back along an existing edge", async () => {
   const p = await Project.open(join(tmp, "Alpha"));
   const node = (key: string, to: string[]) => ({
-    key, title: key, labels: [], stmts: [], beats: [], root: null, lines: 1, loop: false, choices: 0, key_choices: 0,
+    key, title: key, labels: [], stmts: [], beats: [], root: null, lines: 1, loop: false, choices: 0, keyChoices: 0,
     file: null, line: null, group: null, cover: null, media: [],
     out: to.map((t) => ({ to: t, kind: "jump" as const, text: null, cond: null })),
   });
