@@ -48,6 +48,18 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .warn { font-size: 12px; color: var(--current); border: 1px solid var(--current); border-radius: 4px; padding: 0 5px; }
 .actions { display: flex; gap: 8px; }
 
+/* ---------- desktop title bar ---------- */
+.topbar { user-select: none; }
+.win-controls { display: flex; align-self: stretch; margin: -8px -14px -8px 0; }
+.win-controls button {
+  width: 46px; padding: 0; border: none; border-radius: 0; background: none; color: var(--muted); font-size: 13px;
+}
+.win-controls button:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.win-controls button.close:hover { background: #c42b1c; color: #fff; }
+.mica { background: transparent; }
+.mica .topbar { background: transparent; }
+.mica .main { background: var(--bg); }
+
 .main { position: relative; flex: 1; display: flex; min-height: 0; }
 .empty { margin: auto; color: var(--muted); }
 

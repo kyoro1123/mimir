@@ -1,10 +1,11 @@
-// Layout: top bar (game, browsing, status, game actions); a left rail that
+// Layout: top bar (game, browsing, status, game actions; the title bar on desktop); a left rail that
 // opens the favorites or variables panel; the canvas, with its own view tools;
 // the selected node's details on the right.
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { api, connectLive } from "./api";
+import { desktop, WindowControls } from "./desktop";
 import { Drawer } from "./Drawer";
 import { FavoritesPanel } from "./Favorites";
 import { Flow } from "./Flow";
@@ -40,16 +41,20 @@ function TopBar() {
         : "未选择游戏";
 
   return (
-    <header className="topbar">
-      <div className="brand">Mimir</div>
+    <header className="topbar" data-tauri-drag-region>
+      <div className="brand" data-tauri-drag-region>
+        Mimir
+      </div>
       <div className="game">
         <GameMenu />
         {build?.version && <span className="muted">v{build.version}</span>}
       </div>
       {positions && <NodeNav />}
-      <div className="status">
+      <div className="status" data-tauri-drag-region>
         <span className={`dot ${dot}`} />
-        <span className="status-text">{text}</span>
+        <span className="status-text" data-tauri-drag-region>
+          {text}
+        </span>
         {status.tainted && status.connected && (
           <span className="warn" title="当前状态来自直接跳转或改过变量，可能和正常游玩不一样">状态不精确</span>
         )}
@@ -80,6 +85,7 @@ function TopBar() {
           </button>
         )}
       </div>
+      {desktop && <WindowControls />}
     </header>
   );
 }
