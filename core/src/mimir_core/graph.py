@@ -343,19 +343,16 @@ class _Builder:
                 reach |= self._reach([sid])
         self.reachable = reach
 
-    def _reach(self, starts: list[str]) -> set[str]:
-        seen = set(starts)
+    def _reach(self, starts: list[str]) -> dict[str, None]:
+        """Statements reachable from `starts`, in breadth-first order."""
+        seen = dict.fromkeys(starts)
         q = deque(starts)
         while q:
             s = q.popleft()
-            for e in self.succ.get(s, []):
-                if e.to not in seen:
-                    seen.add(e.to)
-                    q.append(e.to)
-            for c in self.shared_refs.get(s, []) + self.string_refs.get(s, []):
-                if c not in seen:
-                    seen.add(c)
-                    q.append(c)
+            for t in [e.to for e in self.succ.get(s, [])] + self.shared_refs.get(s, []) + self.string_refs.get(s, []):
+                if t not in seen:
+                    seen[t] = None
+                    q.append(t)
         return seen
 
     # --------------------------------------------------- 2. decisions
@@ -387,18 +384,19 @@ class _Builder:
             cur = ps[0]
             out.add(cur)
 
-    def _region(self, start: str, join: str, stop: set[str]) -> set[str] | None:
+    def _region(self, start: str, join: str, stop: set[str]) -> dict[str, None] | None:
         """Statements of a branch strictly before the join point, or None when
         some path never gets there: it ends (return / end of game) or runs
-        past JOIN_HORIZON statements. Paths back to the decision are fine."""
-        region: set[str] = set()
+        past JOIN_HORIZON statements. Paths back to the decision are fine.
+        In reading (breadth-first) order."""
+        region: dict[str, None] = {}
         q = deque([start])
         seen = {start}
         while q:
             s = q.popleft()
             if s == join or s in stop:
                 continue
-            region.add(s)
+            region[s] = None
             if len(region) > JOIN_HORIZON:
                 return None
             nxt = self.succ.get(s, [])
@@ -455,7 +453,7 @@ class _Builder:
                 sum(c not in d for d in dists), max(d[c] for d in pinning), sum(d[c] for d in pinning), c))
 
             join = None
-            regions: list[set[str]] = [set() for _ in out]
+            regions: list[dict[str, None]] = [{} for _ in out]
             for cand in candidates[:JOIN_CANDIDATES]:
                 regs = [self._region(e.to, cand, stop) for e in out]
                 if any(r is None for r in regs):
@@ -472,7 +470,7 @@ class _Builder:
             self.decisions[sid] = {
                 "equal": join is not None,
                 "branches": branches,
-                "region": set().union(*regions),
+                "region": {s: None for r in regions for s in r},
                 "exits": {join} if join is not None else set(),
             }
 
