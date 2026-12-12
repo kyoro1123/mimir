@@ -41,7 +41,7 @@ export type Beat =
 
 export type Impact = { key: string; title: string; var: string };
 
-export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
+export type NodeDetail = StoryNode & { beats: Beat[] };
 
 /**
  * A variable as the game holds it now. `size`: how many children it opens into;
@@ -53,7 +53,6 @@ export type VarChild = VarValue & { label: string; path: string | null };
 
 export type GameRef = { root: string; name: string };
 export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
-export type LibraryResponse = { current: string | null; games: GameEntry[] };
 
 export type Status = {
   game: GameRef | null;

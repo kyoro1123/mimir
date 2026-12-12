@@ -28,7 +28,7 @@ function TopBar() {
   const dot = status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
   const text = status.connected
     ? status.status === "exporting"
-      ? "正在导出剧情…"
+      ? "正在读取剧情…"
       : status.main_menu
         ? "主菜单"
         : cur
@@ -68,10 +68,7 @@ function TopBar() {
         {status.game && !status.connected && (
           <button
             onClick={() =>
-              api.launch().then(
-                (r) => notify(`已启动 ${r.exe}`),
-                (e) => notify(`启动失败：${e.message}`, "error"),
-              )
+              api.launch().catch((e) => notify(`启动失败：${e.message}`, "error"))
             }
           >
             <Play size={14} />
@@ -131,17 +128,13 @@ function CanvasTools() {
         </button>
       </div>
       {view === "local" && (
-        <label className="small">
-          前后
-          <select value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
-            {[1, 2, 3].map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-          层
-        </label>
+        <div className="segmented" title="前后几层">
+          {[1, 2, 3].map((d) => (
+            <button key={d} className={depth === d ? "active" : ""} onClick={() => setDepth(d)}>
+              {d} 层
+            </button>
+          ))}
+        </div>
       )}
       <button
         className={follow ? "active" : ""}

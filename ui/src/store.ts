@@ -142,8 +142,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   loadLibrary: async () => {
-    const lib = await api.games();
-    set({ library: lib.games });
+    set({ library: await api.games() });
   },
 
   onLive: (m) => {
@@ -210,10 +209,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setUnlock: (on) => {
-    api.setUnlock(on).then(
-      () => get().notify(on ? "已解锁菜单选项：剧情菜单里不满足条件的选项也可以选，前面标 »" : "已恢复菜单选项的原始条件"),
-      (e) => get().notify(`设置失败：${(e as Error).message}`, "error"),
-    );
+    api.setUnlock(on).catch((e) => get().notify(`设置失败：${(e as Error).message}`, "error"));
   },
 
   fetchEvals: async (exprs) => {

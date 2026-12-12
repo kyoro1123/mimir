@@ -117,7 +117,6 @@ function VarRow({
           else if (e.key === "ArrowUp" || e.key === "ArrowDown") step(e);
         }}
         onBlur={commit}
-        title={s?.kind === "number" ? "↑/↓ 加减 1，Shift 加减 10；回车或点别处保存，Esc 取消" : "回车或点别处保存，Esc 取消"}
       />
     );
   else if (value === undefined) cell = <span className="var-value muted">…</span>;
@@ -127,7 +126,6 @@ function VarRow({
       <button
         className={`var-bool ${s.text === "True" ? "on" : ""}`}
         onClick={() => void setVar(path!, s.text === "True" ? "False" : "True")}
-        title="点击切换"
       >
         {s.text}
       </button>
@@ -136,7 +134,7 @@ function VarRow({
     cell = (
       <span
         className={`var-value ${s.kind} ${editable ? "editable" : ""}`}
-        title={editable ? `${value.repr}\n点击修改` : value.repr}
+        title={value.repr}
         onClick={editable ? () => setDraft(s.text) : expandable ? () => setOpen((o) => !o) : undefined}
       >
         {s.text}

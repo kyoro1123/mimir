@@ -2,8 +2,8 @@
 // live link. One game is open at a time, as a GameSession.
 
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import type { GraphResponse, LibraryResponse, LiveMsg, NodeDetail, StoryNode, VarChild, VarValue } from "../api";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+import type { GameEntry, GraphResponse, LiveMsg, NodeDetail, StoryNode, VarChild, VarValue } from "../api";
 import type { Node } from "./graph";
 import { Library } from "./library";
 import { Project } from "./project";
@@ -53,9 +53,10 @@ async function openGame(lib: Library, root: string): Promise<void> {
   broadcast(statusMsg());
 }
 
-async function libraryJson(): Promise<LibraryResponse> {
+/** The library, newest first, with the open game marked. */
+async function games(): Promise<GameEntry[]> {
   const cur = session?.project.root ?? null;
-  return { current: cur, games: (await library).games.map((g) => ({ ...g, current: g.root === cur })) };
+  return (await library).games.map((g) => ({ ...g, current: g.root === cur }));
 }
 
 /** A node as the UI sees it: without its statements and beats. */
@@ -66,13 +67,12 @@ function card({ stmts: _s, beats: _b, ...n }: Node): StoryNode {
 export const app = {
   // ------------------------------------------------------------ library
 
-  games: libraryJson,
+  games,
 
   addGame: (path: string) =>
     serial(async () => {
       const lib = await library;
       await openGame(lib, (await lib.add(path)).root);
-      return libraryJson();
     }),
 
   openGame: (root: string) =>
@@ -80,7 +80,6 @@ export const app = {
       const lib = await library;
       if (!lib.get(root)) throw new Error("不在游戏库里");
       await openGame(lib, root);
-      return libraryJson();
     }),
 
   /** Forget the game and take the agent out of its folder. */
@@ -94,16 +93,17 @@ export const app = {
       await (await library).remove(root);
       broadcast({ type: "game" });
       broadcast(statusMsg());
-      return libraryJson();
     }),
 
-  pickFolder: async () => ({ path: await open({ directory: true, title: "选择 Ren'Py 游戏文件夹" }) }),
+  confirmRemove: (name: string) =>
+    ask(`从游戏库移除「${name}」？\n游戏和存档不受影响。`, { title: "Mimir", kind: "warning", okLabel: "移除", cancelLabel: "取消" }),
+
+  pickFolder: () => open({ directory: true, title: "选择 Ren'Py 游戏文件夹" }),
 
   launch: async () => {
     const exe = await need().project.launchTarget();
     if (!exe) throw new Error("找不到游戏的启动程序");
     await invoke("launch", { exe });
-    return { ok: true, exe: exe.split(/[\\/]/).pop()! };
   },
 
   // ------------------------------------------------------------ story
@@ -130,14 +130,13 @@ export const app = {
     const s = need();
     const n = s.project.graph?.nodes.get(key);
     if (!n) throw new Error("没有这个节点");
-    return { ...card(n), beats: n.beats, snapshot: s.project.hasSnapshot(key), visited: s.visited.has(key) };
+    return { ...card(n), beats: n.beats };
   },
 
   jump: (key: string) => need().jump(key),
 
   setList: async (name: "favorites" | "watch", items: string[]) => {
     await need().project.setList(name, items);
-    return { ok: true };
   },
 
   setUnlock: async (on: boolean) => {
@@ -146,7 +145,6 @@ export const app = {
     await s.project.saveMeta();
     await s.pushUnlock();
     broadcast(s.statusMsg());
-    return { ok: true };
   },
 
   // Variables, by access path (`kim.love`, `inventory[2]`): read from the running game.
@@ -163,7 +161,6 @@ export const app = {
   varChildren: (path: string) => need().query<VarChild[]>("/vars/children", { p: path }),
   setVar: async (name: string, value: string) => {
     await need().setVar(name, value);
-    return { ok: true };
   },
 
   media: (file: string, width: number) => need().thumbnail(file, width),

@@ -52,7 +52,7 @@ export function NodeNav() {
         <input
           className="search-input"
           value={query}
-          placeholder="搜索节点（标题或 label）"
+          placeholder="搜索节点"
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);

@@ -44,7 +44,7 @@ const RE_STR = new RegExp(String.raw`['"]([A-Za-z_](?:${W}|\.)*)['"]`, "gu");
 export const RE_ASSIGN = new RegExp(String.raw`^\s*(?:\$\s*)?([A-Za-z_](?:${W}|\.)*)\s*(\+=|-=|=)\s*(.+?)\s*$`, "u");
 const RE_GALLERY = /^gallery__(?:\p{Nd}+_)?[^_].*?__(?:\p{Nd}+_)?(.+)$/u;
 
-export function prettyTitle(label: string): string {
+function prettyTitle(label: string): string {
   const m = RE_GALLERY.exec(label);
   return (m ? m[1] : label).replaceAll("_", " ").trim();
 }
@@ -74,7 +74,7 @@ type Decision = {
   exits: string[];
 };
 
-export function isTechnicalLabel(name: string): boolean {
+function isTechnicalLabel(name: string): boolean {
   const low = name.toLowerCase();
   return (
     name.startsWith("_") ||

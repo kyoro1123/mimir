@@ -1,7 +1,7 @@
 import { memo, type CSSProperties } from "react";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 
-export type FrameData = { title: string; count: number; hue: number; active: boolean; dim: boolean };
+type FrameData = { title: string; count: number; hue: number; active: boolean; dim: boolean };
 export type FrameNode = Node<FrameData, "scene">;
 
 /** Background frame around one scene group (clustered by Core). */

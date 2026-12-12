@@ -52,24 +52,7 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
 const HUES = [220, 160, 280, 30, 190, 340, 100, 250];
 
 export function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
-  switch (kind) {
-    case "choice":
-      return { className: "e-choice" };
-    case "condition":
-      return { className: "e-condition" };
-    case "screen":
-      return { className: "e-screen" };
-    case "dynamic":
-      return { className: "e-dynamic" };
-    case "ref":
-      return { className: "e-ref" };
-    case "shared":
-      return { className: "e-shared" };
-    case "learned":
-      return { className: "e-learned" };
-    default:
-      return { className: "e-flow" };
-  }
+  return { className: `e-${kind}` };
 }
 
 export function truncate(s: string, n: number) {

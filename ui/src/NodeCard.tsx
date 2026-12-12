@@ -4,7 +4,7 @@ import { Clapperboard, MessageSquare, Repeat } from "lucide-react";
 import type { StoryNode } from "./api";
 import { Thumb } from "./Thumb";
 
-export type CardData = {
+type CardData = {
   node: StoryNode;
   current: boolean;
   visited: boolean;

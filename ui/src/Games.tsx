@@ -26,7 +26,7 @@ export function AddGame({ onDone }: { onDone?: () => void }) {
   const browse = async () => {
     setBusy(true);
     try {
-      const { path: picked } = await api.pickFolder();
+      const picked = await api.pickFolder();
       if (picked) await add(picked);
     } catch (e) {
       notify(`无法打开文件夹选择框：${(e as Error).message}`, "error");
@@ -46,7 +46,7 @@ export function AddGame({ onDone }: { onDone?: () => void }) {
       <input
         value={path}
         onChange={(e) => setPath(e.target.value)}
-        placeholder="粘贴游戏文件夹路径（含 game 目录的那一层）"
+        placeholder="游戏文件夹路径"
         disabled={busy}
       />
       <button type="button" onClick={browse} disabled={busy}>
@@ -88,9 +88,9 @@ export function GameMenu() {
   };
 
   const remove = async (root: string, name: string) => {
-    if (!window.confirm(`从游戏库移除「${name}」？\n游戏和存档不受影响。`)) return;
+    if (!(await api.confirmRemove(name))) return;
     try {
-      const r = await api.removeGame(root);
+      await api.removeGame(root);
       notify("已移除");
       void loadLibrary();
     } catch (e) {

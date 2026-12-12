@@ -5,6 +5,7 @@
   --bg: #f3f4f7;
   --surface: #ffffff;
   --surface-2: #f0f1f5;
+  --thumb: #ffffff;
   --line: rgba(20, 24, 40, 0.09);
   --text: #1c1f27;
   --muted: #747b8b;
@@ -34,6 +35,7 @@
     --bg: #111318;
     --surface: #1a1d24;
     --surface-2: #23272f;
+    --thumb: #3a3f4b;
     --line: rgba(255, 255, 255, 0.07);
     --text: #e7e9ef;
     --muted: #8b92a3;
@@ -55,7 +57,7 @@
   }
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 html, body, #root { margin: 0; height: 100%; }
 svg { flex: none; }
 
@@ -311,11 +313,9 @@ input, select { font: inherit; color: var(--text); }
 }
 .canvas-tools > button { background: none; }
 .canvas-tools > button.active { background: var(--accent-soft); }
-.canvas-tools label { display: flex; align-items: center; gap: 4px; padding: 0 6px; color: var(--muted); }
-.canvas-tools select { background: var(--surface-2); border: none; border-radius: 6px; padding: 2px 4px; }
 .segmented { display: flex; gap: 2px; padding: 2px; background: var(--surface-2); border-radius: 9px; }
 .segmented button { background: none; padding: 3px 12px; border-radius: 7px; }
-.segmented button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.segmented button.active { background: var(--thumb); color: var(--text); box-shadow: var(--shadow); }
 
 /* ---------- live code ---------- */
 .var-token { position: relative; cursor: pointer; border-bottom: 1px dotted currentColor; }
