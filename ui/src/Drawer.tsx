@@ -130,9 +130,9 @@ function VarLine({ v }: { v: NodeVar }) {
             if (!watched) toggleWatch(v.name);
             setPanel("watch");
           }}
-          title="在左侧监视面板里查看、修改或冻结"
+          title="固定到左侧变量面板，在那里修改或冻结"
         >
-          {watched ? "已监视" : "修改"}
+          {watched ? "已固定" : "修改"}
         </button>
       </div>
       {writers.length > 0 && (
@@ -340,9 +340,9 @@ export function Drawer() {
               <p className="hint small">
                 这里的去向由游戏界面决定，解锁要求（比如某项等级）写在界面代码里，不在下面的条件中，但数值本身在存档里。
                 <button className="link small" onClick={() => setPanel("watch")}>
-                  去「找变量」
+                  去变量面板
                 </button>
-                输入游戏里看到的文字（如「侍奉等级」）或数字（如 =1）。
+                里展开存档数据，或输入游戏里看到的文字（如「侍奉等级」）回车查找。
               </p>
             )}
             {routes.map((e, i) => (

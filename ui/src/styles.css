@@ -282,21 +282,8 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .freeze.on { color: #7cc7ff; }
 .entry { color: var(--muted); }
 
-/* ---------- watch: finder ---------- */
-.finder { display: flex; flex-direction: column; gap: 2px; }
-.finder-head { display: flex; justify-content: space-between; color: var(--muted); }
-.narrow { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
-.narrow-row { display: flex; gap: 4px; }
-.narrow-row button { padding: 2px 8px; font-size: 12px; }
-.narrow-row .search-input { flex: 1; min-width: 0; padding: 2px 6px; }
-.hit {
-  display: grid; grid-template-columns: 1fr auto; gap: 0 8px; text-align: left; padding: 4px 6px;
-  border: none; border-radius: 4px; background: none; font-family: ui-monospace, monospace; font-size: 12px;
-}
-.hit:hover:not(:disabled) { background: var(--panel-2); }
-.hit:disabled { opacity: 0.45; }
-.hit-name { color: #9cdcfe; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hit-value { color: #ce9178; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hit-path { grid-column: 1 / -1; color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.panel h3 + .search-input { margin-top: -2px; }
-.tag.temp { color: var(--muted); border: 1px dashed var(--border); background: none; }
+/* ---------- variables panel ---------- */
+.var-group { margin: 12px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.pin { opacity: 0; font-size: 11px; }
+.var-row:hover .pin, .pin.on { opacity: 1; }
+.pin:not(.on) { filter: grayscale(1); }

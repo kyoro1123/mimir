@@ -95,7 +95,7 @@ function TopBar() {
 
 const PANELS: { id: Panel; icon: string; title: string }[] = [
   { id: "favorites", icon: "★", title: "收藏" },
-  { id: "watch", icon: "{x}", title: "监视变量" },
+  { id: "watch", icon: "{x}", title: "变量" },
 ];
 
 /** VS Code-style activity rail: pick a panel; the open one again collapses it. */

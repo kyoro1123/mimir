@@ -1,7 +1,8 @@
-// Watch panel, a debugger-style variable inspector: the player searches the
-// variables a save holds, watches some, expands lists / dicts / objects and
-// edits values in place. Values refresh whenever the story moves, and the ones
-// that changed light up for a moment.
+// Variables panel, like MTool's: every variable a save holds, listed with its
+// value; lists, dicts and the game's objects open in place to show all their
+// fields, and any value is edited where it is shown. A filter narrows the
+// list by name; Enter also looks inside the structures. Pinned values stay on
+// top and can be frozen. Values refresh as the story moves; changes light up.
 
 import { useEffect, useRef, useState } from "react";
 import { api, type VarChild, type VarValue } from "./api";
@@ -27,7 +28,7 @@ function VarNode({
   path,
   value,
   level = 0,
-  onRemove,
+  pinnedRow = false,
 }: {
   label: string;
   /** null: shown but not addressable (a set element). */
@@ -35,10 +36,13 @@ function VarNode({
   /** undefined: not loaded yet; null: undefined in the game. */
   value: VarValue | null | undefined;
   level?: number;
-  onRemove?: () => void;
+  /** A row of the pinned list: it can be frozen. */
+  pinnedRow?: boolean;
 }) {
   const frozen = useStore((s) => (path ? s.frozen[path] : undefined));
   const freeze = useStore((s) => s.freeze);
+  const pinned = useStore((s) => (path ? s.watch.includes(path) : false));
+  const togglePin = useStore((s) => s.toggleWatch);
   const connected = useStore((s) => s.status.connected);
   const varTick = useStore((s) => s.varTick);
   const setVar = useStore((s) => s.setVar);
@@ -117,7 +121,7 @@ function VarNode({
         )}
         {value && <span className="var-type">{value.type}</span>}
         {shown}
-        {onRemove && value && path && (
+        {pinnedRow && value && path && (
           <button
             className={`icon small freeze ${frozen !== undefined ? "on" : ""}`}
             onClick={() => freeze(path, frozen !== undefined ? null : value.repr)}
@@ -126,9 +130,13 @@ function VarNode({
             ❄
           </button>
         )}
-        {onRemove && (
-          <button className="icon small" onClick={onRemove} aria-label="取消监视" title="取消监视">
-            ✕
+        {path && (
+          <button
+            className={`icon small pin ${pinned ? "on" : ""}`}
+            onClick={() => togglePin(path)}
+            title={pinned ? "取消固定" : "固定到上方，可以冻结"}
+          >
+            📌
           </button>
         )}
       </div>
@@ -144,129 +152,7 @@ function tail(path: string): string {
   return (parts.length > 2 ? "…" : "") + parts.slice(-2).join("");
 }
 
-type Hit = { path: string; repr: string; type: string };
-type Narrow = "up" | "down" | "changed" | "same" | string; // or "=value"
-
-function keep(mode: Narrow, before: string, now: string): boolean {
-  const a = Number(before);
-  const b = Number(now);
-  const numeric = !Number.isNaN(a) && !Number.isNaN(b);
-  if (mode === "up") return numeric && b > a;
-  if (mode === "down") return numeric && b < a;
-  if (mode === "changed") return now !== before;
-  if (mode === "same") return now === before;
-  const want = mode.slice(1).trim();
-  return now === want || now === `'${want}'` || (numeric && Number(want) === b);
-}
-
-/**
- * Find a variable without knowing its name: words match whole paths at any
- * depth (what the game shows in Chinese works too, through its translation
- * table), `=3` matches a value. Like Cheat Engine's next scan, the hits can
- * then be narrowed after the value changes in the game.
- */
-function Finder() {
-  const connected = useStore((s) => s.status.connected);
-  const watch = useStore((s) => s.watch);
-  const toggleWatch = useStore((s) => s.toggleWatch);
-  const notify = useStore((s) => s.notify);
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<Hit[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [next, setNext] = useState("");
-
-  const search = async () => {
-    if (!query.trim()) return setHits(null);
-    setBusy(true);
-    try {
-      setHits(await api.varSearch(query.trim()));
-    } catch (e) {
-      notify(`搜索失败：${(e as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const narrow = async (mode: Narrow) => {
-    if (!hits) return;
-    setBusy(true);
-    try {
-      const now = await api.varValues(hits.map((h) => h.path));
-      setHits(
-        hits.flatMap((h) => {
-          const v = now[h.path];
-          return v && keep(mode, h.repr, v.repr) ? [{ ...h, repr: v.repr }] : [];
-        }),
-      );
-    } catch (e) {
-      notify(`筛选失败：${(e as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <input
-        className="search-input"
-        value={query}
-        disabled={!connected}
-        placeholder={connected ? "关键词或 =数值，回车搜索" : "启动游戏后可搜索变量"}
-        title="例：侍奉等级、service level、=3、level =3"
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void search();
-          else if (e.key === "Escape") (setQuery(""), setHits(null));
-        }}
-      />
-      {busy && <p className="muted small">搜索中…</p>}
-      {hits && !busy && (
-        <div className="finder">
-          <div className="finder-head small">
-            <span>找到 {hits.length >= 200 ? "200+" : hits.length} 个</span>
-            <button className="link small" onClick={() => setHits(null)}>
-              清除
-            </button>
-          </div>
-          {hits.length > 1 && (
-            <div className="narrow small">
-              <span className="muted">游戏里数值变了之后，在结果里继续找：</span>
-              <div className="narrow-row">
-                <button onClick={() => void narrow("up")}>变大</button>
-                <button onClick={() => void narrow("down")}>变小</button>
-                <button onClick={() => void narrow("changed")}>变了</button>
-                <button onClick={() => void narrow("same")}>没变</button>
-                <input
-                  className="search-input"
-                  value={next}
-                  placeholder="= 新值"
-                  onChange={(e) => setNext(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && next.trim()) void narrow("=" + next.replace(/^=/, ""));
-                  }}
-                />
-              </div>
-            </div>
-          )}
-          {hits.length === 0 && <p className="muted small">没有找到。换个关键词，或用 =数值 按游戏里看到的数字找。</p>}
-          {hits.slice(0, 100).map((h) => (
-            <button
-              key={h.path}
-              className="hit"
-              disabled={watch.includes(h.path)}
-              onClick={() => toggleWatch(h.path)}
-              title={`${h.path}\n点击加入监视`}
-            >
-              <span className="hit-name">{tail(h.path)}</span>
-              <span className="hit-value">{h.repr}</span>
-              <span className="hit-path">{h.path}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
+type Row = VarValue & { path: string };
 
 export function WatchPanel() {
   const watch = useStore((s) => s.watch);
@@ -274,31 +160,94 @@ export function WatchPanel() {
   const varTick = useStore((s) => s.varTick);
   const connected = useStore((s) => s.status.connected);
   const fetchVars = useStore((s) => s.fetchVars);
-  const toggleWatch = useStore((s) => s.toggleWatch);
+  const notify = useStore((s) => s.notify);
+  const [all, setAll] = useState<Row[]>([]);
+  const [filter, setFilter] = useState("");
+  const [inside, setInside] = useState<Row[] | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void fetchVars(watch);
   }, [watch, varTick, connected, fetchVars]);
 
+  // The whole list follows the story too, a moment after it settles.
+  useEffect(() => {
+    if (!connected) return setAll([]);
+    const t = window.setTimeout(() => api.varList().then(setAll, () => setAll([])), 400);
+    return () => window.clearTimeout(t);
+  }, [connected, varTick]);
+
+  const q = filter.trim().toLowerCase();
+  const shown = q ? all.filter((r) => r.path.toLowerCase().includes(q)) : all;
+
+  const lookInside = async () => {
+    if (!q) return;
+    setBusy(true);
+    try {
+      setInside(await api.varSearch(filter.trim()));
+    } catch (e) {
+      notify(`查找失败：${(e as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!connected)
+    return (
+      <div className="panel-body">
+        <h3>变量</h3>
+        <p className="muted small">启动游戏后，这里列出存档里的全部变量，可以展开查看、直接修改。</p>
+      </div>
+    );
+
   return (
     <div className="panel-body">
-      <h3>找变量</h3>
-      <Finder />
-      <h3>监视</h3>
-      {watch.length === 0 ? (
-        <p className="muted small">
-          用上面的搜索找到变量，点一下加入监视。可以展开列表和对象、点击数值修改，或用 ❄ 冻结（体力、金钱一直不减）。
-          剧情推进时数值自动刷新，变了的会高亮。
-          <br />
-          搜索范围是存档里的全部数值，包括嵌在角色、物品等对象深处的。找不到名字时：输入游戏里看到的数字（如 =1），等它在游戏里变化后点「变大」「变了」，几轮就能锁定。
-        </p>
-      ) : (
-        <div className="var-tree">
-          {watch.map((p) => (
-            <VarNode key={p} label={tail(p)} path={p} value={varValues[p]} onRemove={() => toggleWatch(p)} />
-          ))}
-        </div>
+      <h3>变量</h3>
+      <input
+        className="search-input"
+        value={filter}
+        placeholder="过滤变量名，回车在内部查找"
+        title="例：money、lucy；回车会进到字典和对象里找，游戏里的中文（如「侍奉等级」）也可以"
+        onChange={(e) => (setFilter(e.target.value), setInside(null))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void lookInside();
+          else if (e.key === "Escape") (setFilter(""), setInside(null));
+        }}
+      />
+
+      {watch.length > 0 && (
+        <>
+          <h4 className="var-group">固定</h4>
+          <div className="var-tree">
+            {watch.map((p) => (
+              <VarNode key={p} label={tail(p)} path={p} value={varValues[p]} pinnedRow />
+            ))}
+          </div>
+        </>
       )}
+
+      {busy && <p className="muted small">查找中…</p>}
+      {inside && !busy && (
+        <>
+          <h4 className="var-group">
+            内部找到 {inside.length >= 200 ? "200+" : inside.length} 个
+          </h4>
+          <div className="var-tree">
+            {inside.slice(0, 100).map((r) => (
+              <VarNode key={r.path} label={tail(r.path)} path={r.path} value={r} />
+            ))}
+          </div>
+        </>
+      )}
+
+      <h4 className="var-group">
+        存档变量 {q ? `${shown.length} / ${all.length}` : all.length} 个
+      </h4>
+      <div className="var-tree">
+        {shown.map((r) => (
+          <VarNode key={r.path} label={r.path} path={r.path} value={r} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -479,7 +479,7 @@ def _children(v):
         return []
     d = getattr(v, "__dict__", None)
     if isinstance(d, dict):
-        return [(k, "." + k, x) for k, x in sorted(d.items()) if not k.startswith("_")]
+        return [(k, "." + k, x) for k, x in sorted(d.items()) if not k.startswith("__")]
     return []
 
 
@@ -532,12 +532,11 @@ def is_saved(path):
     return root == "persistent" or root in renpy.python.store_dicts["store"].ever_been_changed
 
 
-# Finding a variable without knowing its name. Values a player sees in the
-# game often sit deep inside objects (`registry['lucy'].skills['service'].level`),
-# so the search walks into containers and the game's own objects, matching
-# words against whole paths and string values, and/or a value (`=3`). Chinese
-# (or any translated) words are mapped back to the game's original strings
-# through its translation table, so what the player reads in the UI works too.
+# Browsing and finding saved variables. Values a player sees in the game
+# often sit deep inside objects (`registry['lucy'].skills['service'].level`):
+# the search walks into containers and the game's own objects, matching
+# words against whole paths. Words in the player's language are mapped back
+# to the game's original strings through its translation table.
 
 _SCALARS = (bool, int, float, str, text_type)
 
@@ -594,40 +593,23 @@ def _original_words(word):
     return out
 
 
-def _parse_query(q):
-    """-> (word groups: each a set of alternatives, one must match; value or None)."""
-    groups, value, has_value = [], None, False
-    for tok in q.split():
-        if tok.startswith("=") and len(tok) > 1:
-            try:
-                value, has_value = ast.literal_eval(tok[1:]), True
-            except Exception:
-                value, has_value = tok[1:], True  # bare text: compare as a string
-        elif all(ord(c) < 128 for c in tok):
-            groups.append(set([tok.lower()]))
-        else:
-            alts = _original_words(tok)
-            groups.append(alts or set([tok.lower()]))
-    return groups, (value if has_value else _NO_VALUE)
-
-
-_NO_VALUE = object()
-
-
-def _same_value(v, want):
-    if isinstance(v, bool) != isinstance(want, bool):
-        return False  # True == 1 in Python, not for a player
-    return v == want
+def _query_words(q):
+    """Each word -> its alternatives, one of which must match: a translated
+    word stands for the original strings it translates."""
+    return [
+        set([w.lower()]) if all(ord(c) < 128 for c in w) else (_original_words(w) or set([w.lower()]))
+        for w in q.split()
+    ]
 
 
 def var_search(q, limit=200):
-    groups, want = _parse_query(q)
-    if not groups and want is _NO_VALUE:
+    """Values inside the saved variables whose path (or short text value)
+    contains every word; most words matched, then shortest path, first."""
+    groups = _query_words(q)
+    if not groups:
         return []
     hits = []
     for path, v in _walk():
-        if want is not _NO_VALUE and not (isinstance(v, _SCALARS) and _same_value(v, want)):
-            continue
         hay = path.lower()
         if isinstance(v, (str, text_type)) and len(v) <= 80:
             hay += " " + v.lower()
@@ -638,7 +620,7 @@ def var_search(q, limit=200):
                 break
             score += n
         else:
-            hits.append((-score, len(path), path, v))  # most words matched, then shortest
+            hits.append((-score, len(path), path, v))
     hits.sort(key=lambda h: h[:2])
     return [dict(_info(v), path=path) for _s, _n, path, v in hits[:limit]]
 
@@ -878,6 +860,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/vars":
                 info = dict((n, var_info(n)) for n in q.get("n", []))
                 return self._send(200, dict((n, v) for n, v in info.items() if v is not None))
+            if url.path == "/vars/list":
+                return self._send(200, [dict(_info(var_get(n)), path=n) for n in var_names()])
             if url.path == "/vars/search":
                 return self._send(200, var_search(q.get("q", [""])[0]))
             if url.path == "/eval":
@@ -908,12 +892,6 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op == "vars/values":  # a read, by POST because the path list can be long
-            try:
-                paths = self._body().get("paths", [])
-                return self._send(200, dict((p, var_info(p)) for p in paths))
-            except Exception as e:
-                return self._send(400, {"error": text_type(e)})
         if op not in ("jump", "save", "load", "undo", "setvar", "unlock", "setfrozen"):
             return self._send(404, {"error": "not found"})
         try:

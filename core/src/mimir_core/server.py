@@ -482,14 +482,14 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
 
     @app.get("/api/vars/search")
     async def var_search(q: str) -> list[dict[str, Any]]:
-        """Variables at any depth whose path or text matches the words (translated
-        words included), and/or whose value is `=x`; best matches first."""
+        """Values at any depth inside the saved variables whose path matches the
+        words (translated words included); best matches first."""
         return await session().agent_get("/vars/search", {"q": q})
 
-    @app.post("/api/vars/values")
-    async def var_values(body: ListBody) -> dict[str, Any]:
-        """Current values of many paths at once (narrowing a value search)."""
-        return await session().agent_post("/vars/values", {"paths": body.items})
+    @app.get("/api/vars/list")
+    async def var_list() -> list[dict[str, Any]]:
+        """Every saved variable with its value, for browsing."""
+        return await session().agent_get("/vars/list")
 
     @app.get("/api/vars/children")
     async def var_children(p: str) -> list[dict[str, Any]]:

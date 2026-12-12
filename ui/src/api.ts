@@ -146,7 +146,7 @@ export const api = {
   setFrozen: (frozen: Record<string, string>) => put("/api/frozen", { frozen }),
   varSearch: (q: string) =>
     fetch(`/api/vars/search?q=${encodeURIComponent(q)}`).then((r) => json<(VarValue & { path: string })[]>(r)),
-  varValues: (paths: string[]) => post<Record<string, VarValue | null>>("/api/vars/values", { items: paths }),
+  varList: () => fetch("/api/vars/list").then((r) => json<(VarValue & { path: string })[]>(r)),
   varChildren: (path: string) =>
     fetch(`/api/vars/children?p=${encodeURIComponent(path)}`).then((r) => json<VarChild[]>(r)),
   setVar: (name: string, value: string) => post<{ ok: boolean }>("/api/vars", { name, value }),
