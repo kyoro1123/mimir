@@ -30,7 +30,7 @@ fn launch(exe: PathBuf) -> Result<(), String> {
 #[tauri::command]
 fn mica(window: tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "windows")]
-    return window_vibrancy::apply_mica(&window, Some(window.theme().map_or(true, |t| t == tauri::Theme::Dark))).is_ok();
+    return window_vibrancy::apply_mica(&window, Some(true)).is_ok();
     #[cfg(not(target_os = "windows"))]
     return false;
 }

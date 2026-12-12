@@ -217,6 +217,7 @@ export function Flow() {
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       fitView={!current}
       proOptions={{ hideAttribution: true }}
+      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
       <MiniMap

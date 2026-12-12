@@ -104,6 +104,7 @@ export function LocalFlow() {
       minZoom={0.1}
       maxZoom={2}
       proOptions={{ hideAttribution: true }}
+      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
     </ReactFlow>
