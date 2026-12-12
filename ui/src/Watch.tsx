@@ -133,6 +133,136 @@ function VarNode({
   );
 }
 
+/** The last steps of a path, which name the value: `…['service'].level`. */
+function tail(path: string): string {
+  const parts = path.match(/\.[A-Za-z_]\w*|\[[^\]]+\]|^[A-Za-z_]\w*/g) ?? [path];
+  return (parts.length > 2 ? "…" : "") + parts.slice(-2).join("");
+}
+
+type Hit = { path: string; repr: string; type: string };
+type Narrow = "up" | "down" | "changed" | "same" | string; // or "=value"
+
+function keep(mode: Narrow, before: string, now: string): boolean {
+  const a = Number(before);
+  const b = Number(now);
+  const numeric = !Number.isNaN(a) && !Number.isNaN(b);
+  if (mode === "up") return numeric && b > a;
+  if (mode === "down") return numeric && b < a;
+  if (mode === "changed") return now !== before;
+  if (mode === "same") return now === before;
+  const want = mode.slice(1).trim();
+  return now === want || now === `'${want}'` || (numeric && Number(want) === b);
+}
+
+/**
+ * Find a variable without knowing its name: words match whole paths at any
+ * depth (what the game shows in Chinese works too, through its translation
+ * table), `=3` matches a value. Like Cheat Engine's next scan, the hits can
+ * then be narrowed after the value changes in the game.
+ */
+function Finder() {
+  const connected = useStore((s) => s.status.connected);
+  const watch = useStore((s) => s.watch);
+  const toggleWatch = useStore((s) => s.toggleWatch);
+  const notify = useStore((s) => s.notify);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [next, setNext] = useState("");
+
+  const search = async () => {
+    if (!query.trim()) return setHits(null);
+    setBusy(true);
+    try {
+      setHits(await api.varSearch(query.trim()));
+    } catch (e) {
+      notify(`搜索失败：${(e as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const narrow = async (mode: Narrow) => {
+    if (!hits) return;
+    setBusy(true);
+    try {
+      const now = await api.varValues(hits.map((h) => h.path));
+      setHits(
+        hits.flatMap((h) => {
+          const v = now[h.path];
+          return v && keep(mode, h.repr, v.repr) ? [{ ...h, repr: v.repr }] : [];
+        }),
+      );
+    } catch (e) {
+      notify(`筛选失败：${(e as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <input
+        className="search-input"
+        value={query}
+        disabled={!connected}
+        placeholder={connected ? "关键词或 =数值，回车搜索" : "启动游戏后可搜索变量"}
+        title="例：侍奉等级、service level、=3、level =3"
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void search();
+          else if (e.key === "Escape") (setQuery(""), setHits(null));
+        }}
+      />
+      {busy && <p className="muted small">搜索中…</p>}
+      {hits && !busy && (
+        <div className="finder">
+          <div className="finder-head small">
+            <span>找到 {hits.length >= 200 ? "200+" : hits.length} 个</span>
+            <button className="link small" onClick={() => setHits(null)}>
+              清除
+            </button>
+          </div>
+          {hits.length > 1 && (
+            <div className="narrow small">
+              <span className="muted">游戏里数值变了之后，在结果里继续找：</span>
+              <div className="narrow-row">
+                <button onClick={() => void narrow("up")}>变大</button>
+                <button onClick={() => void narrow("down")}>变小</button>
+                <button onClick={() => void narrow("changed")}>变了</button>
+                <button onClick={() => void narrow("same")}>没变</button>
+                <input
+                  className="search-input"
+                  value={next}
+                  placeholder="= 新值"
+                  onChange={(e) => setNext(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && next.trim()) void narrow("=" + next.replace(/^=/, ""));
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          {hits.length === 0 && <p className="muted small">没有找到。换个关键词，或用 =数值 按游戏里看到的数字找。</p>}
+          {hits.slice(0, 100).map((h) => (
+            <button
+              key={h.path}
+              className="hit"
+              disabled={watch.includes(h.path)}
+              onClick={() => toggleWatch(h.path)}
+              title={`${h.path}\n点击加入监视`}
+            >
+              <span className="hit-name">{tail(h.path)}</span>
+              <span className="hit-value">{h.repr}</span>
+              <span className="hit-path">{h.path}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function WatchPanel() {
   const watch = useStore((s) => s.watch);
   const varValues = useStore((s) => s.varValues);
@@ -140,60 +270,27 @@ export function WatchPanel() {
   const connected = useStore((s) => s.status.connected);
   const fetchVars = useStore((s) => s.fetchVars);
   const toggleWatch = useStore((s) => s.toggleWatch);
-  const [names, setNames] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
 
   useEffect(() => {
     void fetchVars(watch);
   }, [watch, varTick, connected, fetchVars]);
 
-  // Variables appear as the story goes on: reload the names when searching starts.
-  const loadNames = () => {
-    if (connected) api.varNames().then(setNames, () => setNames([]));
-  };
-
-  const q = query.trim().toLowerCase();
-  const matches = q ? names.filter((n) => n.toLowerCase().includes(q) && !watch.includes(n)).slice(0, 30) : [];
-  const add = (path: string) => {
-    if (path && !watch.includes(path)) toggleWatch(path);
-    setQuery("");
-  };
-
   return (
     <div className="panel-body">
-      <h3>监视变量</h3>
-      <div className="search-box">
-        <input
-          className="search-input"
-          value={query}
-          disabled={!connected}
-          placeholder={connected ? "搜索变量名，回车加入监视" : "启动游戏后可搜索变量"}
-          onFocus={loadNames}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add(matches[0] ?? query.trim());
-            else if (e.key === "Escape") setQuery("");
-          }}
-        />
-        {matches.length > 0 && (
-          <div className="dropdown">
-            {matches.map((n) => (
-              <button key={n} onMouseDown={(e) => (e.preventDefault(), add(n))}>
-                {n}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <h3>找变量</h3>
+      <Finder />
+      <h3>监视</h3>
       {watch.length === 0 ? (
         <p className="muted small">
-          搜索变量并加入监视后，可以展开列表和对象、点击数值修改，或用 ❄ 冻结（比如体力、金钱一直不减）。
-          剧情推进时数值会自动刷新，变化的会高亮。右侧节点详情里的「修改」会把变量加到这里。
+          用上面的搜索找到变量，点一下加入监视。可以展开列表和对象、点击数值修改，或用 ❄ 冻结（体力、金钱一直不减）。
+          剧情推进时数值自动刷新，变了的会高亮。
+          <br />
+          找不到名字时：输入游戏里看到的数字（如 =1），等它在游戏里变化后点「变大」「变了」，几轮就能锁定。
         </p>
       ) : (
         <div className="var-tree">
           {watch.map((p) => (
-            <VarNode key={p} label={p} path={p} value={varValues[p]} onRemove={() => toggleWatch(p)} />
+            <VarNode key={p} label={tail(p)} path={p} value={varValues[p]} onRemove={() => toggleWatch(p)} />
           ))}
         </div>
       )}

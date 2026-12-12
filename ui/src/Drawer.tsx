@@ -215,6 +215,7 @@ export function Drawer() {
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const fetchEvals = useStore((s) => s.fetchEvals);
   const fetchVars = useStore((s) => s.fetchVars);
+  const setPanel = useStore((s) => s.setPanel);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -327,6 +328,15 @@ export function Drawer() {
             {blocked > 0 && !unlock && (
               <p className="hint small">
                 有 {blocked} 个条件现在不满足。打开顶部的「解锁选项」，游戏里的选项就都能选；或者在下面修改相关变量。
+              </p>
+            )}
+            {(dynamic.length > 0 || routes.some((e) => e.kind === "screen")) && (
+              <p className="hint small">
+                这里的去向由游戏界面决定，解锁要求（比如某项等级）写在界面代码里，不在下面的条件中。
+                <button className="link small" onClick={() => setPanel("watch")}>
+                  去「找变量」
+                </button>
+                输入游戏里看到的文字（如「侍奉等级」）或数字（如 =1）。
               </p>
             )}
             {routes.map((e, i) => (

@@ -143,7 +143,9 @@ export const api = {
     fetch(`/api/eval?${new URLSearchParams(exprs.map((e) => ["e", e]))}`).then((r) => json<Record<string, boolean | null>>(r)),
   setUnlock: (on: boolean) => put("/api/unlock", { on }),
   setFrozen: (frozen: Record<string, string>) => put("/api/frozen", { frozen }),
-  varNames: () => fetch("/api/vars/names").then((r) => json<string[]>(r)),
+  varSearch: (q: string) =>
+    fetch(`/api/vars/search?q=${encodeURIComponent(q)}`).then((r) => json<(VarValue & { path: string })[]>(r)),
+  varValues: (paths: string[]) => post<Record<string, VarValue | null>>("/api/vars/values", { items: paths }),
   varChildren: (path: string) =>
     fetch(`/api/vars/children?p=${encodeURIComponent(path)}`).then((r) => json<VarChild[]>(r)),
   setVar: (name: string, value: string) => post<{ ok: boolean }>("/api/vars", { name, value }),

@@ -215,7 +215,7 @@ class GameSession:
     async def agent_get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         if not self.connected:
             raise HTTPException(409, "game not connected")
-        async with self.agent_client(timeout=10) as c:
+        async with self.agent_client(timeout=60) as c:  # a deep search walks every variable
             r = await c.get(path, params=params)
             if r.status_code != 200:
                 raise HTTPException(502, r.json().get("error", "agent error"))
@@ -480,10 +480,16 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
         await broadcast({"type": "frozen", "frozen": body.frozen})
         return {"ok": True}
 
-    @app.get("/api/vars/names")
-    async def var_names() -> list[str]:
-        """Every variable a save holds."""
-        return await session().agent_get("/vars/names")
+    @app.get("/api/vars/search")
+    async def var_search(q: str) -> list[dict[str, Any]]:
+        """Variables at any depth whose path or text matches the words (translated
+        words included), and/or whose value is `=x`; best matches first."""
+        return await session().agent_get("/vars/search", {"q": q})
+
+    @app.post("/api/vars/values")
+    async def var_values(body: ListBody) -> dict[str, Any]:
+        """Current values of many paths at once (narrowing a value search)."""
+        return await session().agent_post("/vars/values", {"paths": body.items})
 
     @app.get("/api/vars/children")
     async def var_children(p: str) -> list[dict[str, Any]]:

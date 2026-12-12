@@ -591,6 +591,119 @@ def var_names():
     return sorted(out)
 
 
+# Finding a variable without knowing its name. Values a player sees in the
+# game often sit deep inside objects (`registry['lucy'].skills['service'].level`),
+# so the search walks into containers and the game's own objects, matching
+# words against whole paths and string values, and/or a value (`=3`). Chinese
+# (or any translated) words are mapped back to the game's original strings
+# through its translation table, so what the player reads in the UI works too.
+
+_SCALARS = (bool, int, float, str, text_type)
+
+
+def _walk(max_nodes=300000, max_depth=7):
+    """(path, value) for every variable and everything inside it."""
+    count = [0]
+
+    def visit(path, v, depth):
+        count[0] += 1
+        if count[0] > max_nodes:
+            return
+        yield path, v
+        if depth >= max_depth or isinstance(v, _SCALARS):
+            return
+        if not isinstance(v, (dict, list, tuple, set, frozenset)):
+            # Only the game's own objects: not Ren'Py displayables and the like.
+            if not (getattr(type(v), "__module__", "") or "").startswith("store"):
+                return
+        try:
+            kids = _children(v)
+        except Exception:
+            return
+        for _label, suffix, x in kids:
+            if suffix:
+                for item in visit(path + suffix, x, depth + 1):
+                    yield item
+
+    for name in var_names():
+        try:
+            v = var_get(name)
+        except Exception:
+            continue
+        for item in visit(name, v, 0):
+            yield item
+
+
+_TEXT_TAG = re.compile(r"\{[^}]*\}")
+
+
+def _original_words(word):
+    """Original strings whose translation appears in `word` (e.g. 侍奉 -> service)."""
+    lang = getattr(renpy.game.preferences, "language", None)
+    try:
+        table = renpy.game.script.translator.strings[lang].translations
+    except Exception:
+        return set()
+    out = set()
+    for old, new in table.items():
+        new = _TEXT_TAG.sub("", new or "").strip()
+        if 2 <= len(new) <= 12 and new in word and 0 < len(old) <= 40:
+            out.add(_TEXT_TAG.sub("", old).strip().lower())
+    out.discard("")
+    return out
+
+
+def _parse_query(q):
+    """-> (word groups: each a set of alternatives, one must match; value or None)."""
+    groups, value, has_value = [], None, False
+    for tok in q.split():
+        if tok.startswith("=") and len(tok) > 1:
+            try:
+                value, has_value = ast.literal_eval(tok[1:]), True
+            except Exception:
+                value, has_value = tok[1:], True  # bare text: compare as a string
+        elif all(ord(c) < 128 for c in tok):
+            groups.append(set([tok.lower()]))
+        else:
+            alts = _original_words(tok)
+            groups.append(alts or set([tok.lower()]))
+    return groups, (value if has_value else _NO_VALUE)
+
+
+_NO_VALUE = object()
+
+
+def _same_value(v, want):
+    if isinstance(v, bool) != isinstance(want, bool):
+        return False  # True == 1 in Python, not for a player
+    return v == want
+
+
+def var_search(q, limit=200):
+    groups, want = _parse_query(q)
+    if not groups and want is _NO_VALUE:
+        return []
+    hits = []
+    for path, v in _walk():
+        if want is not _NO_VALUE and not (isinstance(v, _SCALARS) and _same_value(v, want)):
+            continue
+        hay = path.lower()
+        if isinstance(v, (str, text_type)) and len(v) <= 80:
+            hay += " " + v.lower()
+        score = 0
+        for alts in groups:
+            n = sum(1 for a in alts if a in hay)
+            if not n:
+                break
+            score += n
+        else:
+            # More words matched first; then the game's state before its
+            # UPPER_CASE constants; then shorter paths.
+            hits.append((-score, path.split(".")[0].split("[")[0].isupper(), len(path), path, v))
+    hits.sort(key=lambda h: h[:3])
+    return [dict(_info(v), path=path) for _s, _c, _n, path, v in hits[:limit]]
+
+
 # Conditions are only evaluated when they cannot change anything: calls are
 # limited to these side-effect-free builtins and methods.
 _PURE_CALLS = set("int float str len bool getattr hasattr min max abs round any all sorted set list dict tuple".split())
@@ -826,8 +939,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/vars":
                 info = dict((n, var_info(n)) for n in q.get("n", []))
                 return self._send(200, dict((n, v) for n, v in info.items() if v is not None))
-            if url.path == "/vars/names":
-                return self._send(200, var_names())
+            if url.path == "/vars/search":
+                return self._send(200, var_search(q.get("q", [""])[0]))
             if url.path == "/eval":
                 return self._send(200, eval_conditions(q.get("e", [])))
             if url.path == "/vars/children":
@@ -856,6 +969,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
+        if op == "vars/values":  # a read, by POST because the path list can be long
+            try:
+                paths = self._body().get("paths", [])
+                return self._send(200, dict((p, var_info(p)) for p in paths))
+            except Exception as e:
+                return self._send(400, {"error": text_type(e)})
         if op not in ("jump", "save", "load", "undo", "setvar", "unlock", "setfrozen"):
             return self._send(404, {"error": "not found"})
         try:
