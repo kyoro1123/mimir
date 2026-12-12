@@ -12,7 +12,6 @@ release/
 
 # Local test games & caches — never commit game content
 testgames/
-.mimir-cache/
 
 # OS / editors
 .DS_Store
