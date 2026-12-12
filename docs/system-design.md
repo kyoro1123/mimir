@@ -246,7 +246,6 @@ StoryNode {
 - `tauri build` 生成单个 exe，发布时打成 zip：`Mimir.exe` 加一个空的 `data/`，解压即用。可选再出 NSIS 安装包。
 - 启动时检测 WebView2：Windows 11 自带；Windows 10 上缺失就提示并给出下载链接。不打包固定版 WebView2（会多出 100 多 MB）。
 - 验收：在没装 Python 和 Node 的干净 Windows 上，解压就能用。实测体积（目标 5–10 MB）和内存，与开发版对照（开发版：壳 5 MB，WebView 约 430 MB）。
-- 换掉 Tauri 默认图标。
 
 ### 已知问题
 
