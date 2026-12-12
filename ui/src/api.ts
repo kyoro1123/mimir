@@ -1,5 +1,4 @@
-// Types and calls for the Mimir Core API.
-
+// Types of what Mimir serves the UI, and the calls (core/app.ts).
 export type Media = { name: string; kind: "image" | "movie"; file: string; scene?: boolean; inherited?: boolean };
 
 /** One branch decision on the way out of a node. `cond`: what must hold (null: nothing, or an else branch). */
@@ -92,84 +91,4 @@ export type LiveMsg =
   | { type: "game" }
   | { type: "toast"; level: "error" | "info"; text: string };
 
-async function json<T>(r: Response): Promise<T> {
-  if (!r.ok) {
-    let msg = `${r.status}`;
-    try {
-      msg = (await r.json()).detail ?? msg;
-    } catch {
-      /* not json */
-    }
-    throw new Error(msg);
-  }
-  return r.json() as Promise<T>;
-}
-
-function post<T>(url: string, body: unknown): Promise<T> {
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then((r) => json<T>(r));
-}
-
-function put(url: string, body: unknown): Promise<{ ok: boolean }> {
-  return fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then((r) => json<{ ok: boolean }>(r));
-}
-
-export const api = {
-  graph: () => fetch("/api/graph").then((r) => json<GraphResponse>(r)),
-  node: (key: string) => fetch(`/api/node/${encodeURIComponent(key)}`).then((r) => json<NodeDetail>(r)),
-  jump: (key: string, mode: "auto" | "direct" = "auto") =>
-    post<{ ok: boolean; via: "snapshot" | "direct" }>("/api/jump", { key, mode }),
-  undo: () => post<{ ok: boolean }>("/api/undo", {}),
-  games: () => fetch("/api/games").then((r) => json<LibraryResponse>(r)),
-  addGame: (root: string) => post<LibraryResponse>("/api/games", { root }),
-  openGame: (root: string) => post<LibraryResponse>("/api/games/open", { root }),
-  removeGame: (root: string) =>
-    fetch(`/api/games?root=${encodeURIComponent(root)}`, { method: "DELETE" }).then((r) => json<LibraryResponse>(r)),
-  pickFolder: () => post<{ path: string | null }>("/api/pick-folder", {}),
-  setList: (name: "favorites" | "watch", items: string[]) => put(`/api/lists/${name}`, { items }),
-  vars: (names: string[]) =>
-    fetch(`/api/vars?${new URLSearchParams(names.map((n) => ["n", n]))}`).then((r) => json<Record<string, VarValue>>(r)),
-  evalConds: (exprs: string[]) =>
-    fetch(`/api/eval?${new URLSearchParams(exprs.map((e) => ["e", e]))}`).then((r) => json<Record<string, boolean | null>>(r)),
-  setUnlock: (on: boolean) => put("/api/unlock", { on }),
-  varSearch: (q: string) =>
-    fetch(`/api/vars/search?q=${encodeURIComponent(q)}`).then((r) => json<(VarValue & { path: string })[]>(r)),
-  varList: () => fetch("/api/vars/list").then((r) => json<(VarValue & { path: string })[]>(r)),
-  varChildren: (path: string) =>
-    fetch(`/api/vars/children?p=${encodeURIComponent(path)}`).then((r) => json<VarChild[]>(r)),
-  setVar: (name: string, value: string) => post<{ ok: boolean }>("/api/vars", { name, value }),
-  launch: () => post<{ ok: boolean; exe: string }>("/api/launch", {}),
-};
-
-export function mediaUrl(file: string, w = 320): string {
-  return `/api/media?file=${encodeURIComponent(file)}&w=${w}`;
-}
-
-export function connectLive(onMsg: (m: LiveMsg) => void, onOpen: (open: boolean) => void): () => void {
-  let ws: WebSocket | null = null;
-  let closed = false;
-  let timer: number | undefined;
-  const open = () => {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/api/live`);
-    ws.onopen = () => onOpen(true);
-    ws.onmessage = (e) => onMsg(JSON.parse(e.data) as LiveMsg);
-    ws.onclose = () => {
-      onOpen(false);
-      if (!closed) timer = window.setTimeout(open, 2000);
-    };
-  };
-  open();
-  return () => {
-    closed = true;
-    window.clearTimeout(timer);
-    ws?.close();
-  };
-}
+export { app as api } from "./core/app";

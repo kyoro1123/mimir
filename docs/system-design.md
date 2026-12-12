@@ -15,7 +15,7 @@
 | 全局流程图，跟随并聚焦当前节点（§5） | 翻译、AI 摘要、内容管理组件 |
 | 节点详情：代表图、图片条、台词、去向选项 | 变量面板、路径推演 |
 | 原生存档快照：精确跳转 + 跳转可撤回 | 多视图、左侧树、过滤器、版本差异 |
-| 已访问标记（复用 Ren'Py 自带记录） | 桌面壳（pywebview / Tauri）、视频预览播放 |
+| 已访问标记（复用 Ren'Py 自带记录） | 视频预览播放 |
 
 ---
 
@@ -39,23 +39,23 @@
 ## 2. 架构
 
 ```
-浏览器 UI（React + xyflow）
-   │ HTTP + WebSocket（同源）
-Core（Python 3.12 · FastAPI，本地常驻）
-   │ HTTP（127.0.0.1 + token；Core 作为客户端）
+Mimir.exe（Tauri 2 · 系统 WebView2）
+   ├ Rust 薄壳：数据目录、启动游戏、官方插件（文件、对话框、http）
+   └ 页面（React + xyflow）
+       ├ ui/src/core/：游戏库、剧情图构建（Web Worker）、游戏会话、缩略图
+       │ HTTP（127.0.0.1 + token；经 http 插件）
 Agent（game/zz_mimir.rpy · py2.7/py3 兼容 · 只用标准库）
    └ Ren'Py 游戏进程
 ```
 
-- **三者分工**：
+- **分工**：
   - Agent 只做游戏进程里非做不可的事，越薄越好；
-  - 业务逻辑（聚合、缩略图、状态映射）全部放在 Core。这样 Agent 用的是 py2/3 兼容写法，Core 则可以自由使用现代 Python 生态。
-  - v1 不做桌面壳。用户运行 `mimir serve` 后打开浏览器，在界面里添加、切换游戏；Core 负责给打开的游戏安装 Agent（见 §7 游戏库）。
-- **本地访问**：Core 和 Agent 都只监听 127.0.0.1。Agent 要求请求头带 token（每次启动随机生成，写在 `game/mimir_agent.json`）。验证阶段不做更多防护，做成给别人用的应用时再补。
-- **为什么 UI 不直接由 Agent 提供**：
+  - 其余逻辑（聚合、缩略图、状态映射、存储）都在页面里的 `ui/src/core/`，用 TypeScript 写；
+  - Rust 只做页面做不了的事：找数据目录、启动游戏进程。
+- **本地访问**：Agent 只监听 127.0.0.1，要求请求头带 token（每次启动随机生成，写在 `game/mimir_agent.json`）。页面不能直接请求别的源，所以经 Tauri 的 http 插件访问，权限只放行 `http://127.0.0.1:*`。
+- **为什么不让 Agent 提供界面**：
   - 不启动游戏也要能浏览流程图；
-  - 图片处理不应该占用游戏进程；
-  - 后续的内容管理组件需要放在 Core。
+  - 图片处理不应该占用游戏进程。
 
 ### 2.1 Agent 接口
 
@@ -118,7 +118,7 @@ Agent（game/zz_mimir.rpy · py2.7/py3 兼容 · 只用标准库）
 
 ### 3.2.1 场景分组
 
-**不看 label 名字。** Ren'Py 没有命名规范，作者常常随意起名（如 Eternum 的 `posbrock`、`crime1baek`）。开发者自己理解剧情顺序，靠的是剧本本身的写法：从上往下写，一个场景写在一个文件里，再用 jump、call 连接。而每个 label 的文件和行号，引擎都有记录。所以分组只用这两样（`core/src/mimir_core/groups.py`）：
+**不看 label 名字。** Ren'Py 没有命名规范，作者常常随意起名（如 Eternum 的 `posbrock`、`crime1baek`）。开发者自己理解剧情顺序，靠的是剧本本身的写法：从上往下写，一个场景写在一个文件里，再用 jump、call 连接。而每个 label 的文件和行号，引擎都有记录。所以分组只用这两样（`ui/src/core/groups.ts`）：
 
 1. 每个文件里的 label 按行号排好；
 2. 相邻两个 label 如果在流程上没有关系，就在这里断开；
@@ -178,7 +178,7 @@ Node {
 ## 4. 跳转与位置跟踪
 
 - **当前位置**：
-  - Core 维护"语句 → 节点"的索引，收到 `pos` 时换算出当前节点；
+  - Mimir 维护"语句 → 节点"的索引，收到 `pos` 时换算出当前节点；
   - 装饰性分支里的语句归属于它所在的节点；
   - 只有节点发生变化时才推给 UI，快进时不会刷屏。
 - **跳转目标**：节点的 label，调用 `renpy.jump(label)`。
@@ -257,18 +257,18 @@ Node {
 问题是"SQLite 是不是用来持久化第一次动态解析的结果"。答案是：持久化确实需要，目的是以后不启动游戏也能秒开流程图，但 v1 用普通文件就够了：
 
 ```
-%LOCALAPPDATA%/Mimir/
+<数据目录>/              # exe 旁边的 data/（便携版），否则 %LOCALAPPDATA%/Mimir/
   library.json           # 游戏库：添加过的游戏文件夹、上次打开的游戏
   games/<game_id>/
     meta.json            # 指纹、Ren'Py 版本、导出时间
     export.json.gz       # Agent 原始导出 —— 唯一事实来源
-    thumbs/<hash>.webp   # 封面缓存（Core 按需通过 /file 拉取原图并生成，连接期间后台预取）
+    thumbs/<hash>.webp   # 封面缓存：显示时按需通过 /file 拉取原图，在页面里缩放编码
 ```
 
-- **游戏库**：Core 启动时不绑定游戏（`mimir serve`，可选地带一个游戏路径）。在 UI 里添加游戏文件夹：可以粘贴路径（游戏根目录或其 `game/` 子目录都行），也可以用本机的文件夹选择框。之后可以在顶栏切换游戏。同一时间只打开一个游戏（`GameSession`），切换时停掉旧会话，再给新游戏装 Agent、读缓存。从游戏库移除时，同时清理 Agent 放进游戏目录的文件。启动时自动重新打开上次的游戏。
+- **游戏库**：在 UI 里添加游戏文件夹：可以粘贴路径（游戏根目录或其 `game/` 子目录都行），也可以用本机的文件夹选择框。之后可以在顶栏切换游戏。同一时间只打开一个游戏（`GameSession`），切换时停掉旧会话，再给新游戏装 Agent、读缓存。从游戏库移除时，同时清理 Agent 放进游戏目录的文件。启动时自动重新打开上次的游戏。
 
-- **图在内存中构建**：Core 启动时读取 `export.json.gz`，现场计算聚合，耗时在秒级。因为保存的是原始导出，以后改进聚合算法时**不需要重新运行游戏**。
-- **重新导出的时机**：指纹由 `game/` 下全部 `.rpyc`、`.rpa` 的路径、大小、修改时间哈希得到，Core 不启动游戏就能计算。指纹变化（游戏更新）后，下次游戏连上时自动重新导出。
+- **图在内存中构建**：打开游戏时在 Web Worker 里读取 `export.json.gz`，现场计算聚合，耗时在秒级（不卡界面；解析完的导出随 Worker 释放）。因为保存的是原始导出，以后改进聚合算法时**不需要重新运行游戏**。
+- **重新导出的时机**：指纹由 `game/` 下全部 `.rpyc`、`.rpa` 的路径、大小、修改时间哈希得到，不启动游戏就能计算。指纹变化（游戏更新）后，下次游戏连上时自动重新导出。
 - **快照不由 Mimir 存储**：快照就是游戏自己的存档文件，放在游戏存档目录里。
 - **何时引入 SQLite**：等内容管理组件需要可写、可查询的数据（摘要、笔记、翻译）时再引入，按节点 key 关联。
 
@@ -279,8 +279,8 @@ Node {
 | 层 | 选型 |
 |---|---|
 | Agent | Python，单个 `.rpy` 文件，兼容 py2.7 和 py3，只用标准库（`threading`、`http.server` / `BaseHTTPServer`、`json`、`gzip`） |
-| Core | Python 3.12、FastAPI + uvicorn、Pillow、imageio-ffmpeg（仅用于视频封面）、httpx |
-| UI | Vite + React + TypeScript、`@xyflow/react`、ELK.js（Web Worker 中运行）、Zustand（xyflow 推荐的状态管理） |
+| 外壳 | Tauri 2（Rust）、系统 WebView2；插件：fs、dialog、http；Windows 11 上用 Mica 背景 |
+| 界面与逻辑 | Vite + React + TypeScript、`@xyflow/react`、ELK.js（Web Worker 中运行）、Zustand（xyflow 推荐的状态管理）、vitest |
 
 ---
 

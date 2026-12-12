@@ -1,7 +1,7 @@
 // Favorites panel: starred nodes as picture cards, so players recognise them.
 
-import { mediaUrl } from "./api";
 import { useStore } from "./store";
+import { Thumb } from "./Thumb";
 
 export function FavoritesPanel() {
   const favorites = useStore((s) => s.favorites);
@@ -21,7 +21,7 @@ export function FavoritesPanel() {
           <div key={k} className={`fav-card ${k === selected ? "active" : ""}`}>
             <button className="fav-open" onClick={() => open(k)}>
               {n.cover?.kind === "image" ? (
-                <img src={mediaUrl(n.cover.file, 320)} loading="lazy" alt="" />
+                <Thumb file={n.cover.file} width={320} />
               ) : (
                 <div className="fav-noimg" />
               )}

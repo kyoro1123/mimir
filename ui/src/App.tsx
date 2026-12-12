@@ -4,7 +4,7 @@
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
-import { api, connectLive } from "./api";
+import { api } from "./api";
 import { desktop, WindowControls } from "./desktop";
 import { Drawer } from "./Drawer";
 import { FavoritesPanel } from "./Favorites";
@@ -18,27 +18,24 @@ import { VarsPanel } from "./Vars";
 function TopBar() {
   const build = useStore((s) => s.build);
   const status = useStore((s) => s.status);
-  const live = useStore((s) => s.live);
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
   const notify = useStore((s) => s.notify);
   const setUnlock = useStore((s) => s.setUnlock);
 
   const cur = status.current ? nodes[status.current] : null;
-  const dot = !live ? "off" : status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
-  const text = !live
-    ? "与 Mimir 断开，重连中…"
-    : status.connected
-      ? status.status === "exporting"
-        ? "正在导出剧情…"
-        : status.main_menu
-          ? "主菜单"
-          : cur
-            ? cur.title
-            : "已连接"
-      : status.game
-        ? "等待游戏启动"
-        : "未选择游戏";
+  const dot = status.connected ? (status.status === "exporting" ? "busy" : "on") : "off";
+  const text = status.connected
+    ? status.status === "exporting"
+      ? "正在导出剧情…"
+      : status.main_menu
+        ? "主菜单"
+        : cur
+          ? cur.title
+          : "已连接"
+    : status.game
+      ? "等待游戏启动"
+      : "未选择游戏";
 
   return (
     <header className="topbar" data-tauri-drag-region>
@@ -177,7 +174,6 @@ function Toast() {
 export function App() {
   const load = useStore((s) => s.load);
   const onLive = useStore((s) => s.onLive);
-  const setLive = useStore((s) => s.setLive);
   const loading = useStore((s) => s.loading);
   const positions = useStore((s) => s.positions);
   const status = useStore((s) => s.status);
@@ -204,8 +200,8 @@ export function App() {
   useEffect(() => {
     void load();
     void loadLibrary();
-    return connectLive(onLive, setLive);
-  }, [load, loadLibrary, onLive, setLive]);
+    return api.subscribe(onLive);
+  }, [load, loadLibrary, onLive]);
 
   return (
     <div className="app">

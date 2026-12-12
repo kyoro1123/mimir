@@ -3,32 +3,31 @@
 已发布 Ren'Py 游戏的攻略助手：把整个游戏的剧情画成一张可交互的流程图，实时显示你玩到了哪里，双击任意节点就能让游戏跳过去。
 
 ```
-agent/   游戏内 Agent（py2.7 / py3 兼容，只用标准库）：导出剧情结构、上报位置、执行跳转
-core/    Mimir Core（Python 3.12 · FastAPI）：游戏库、剧情图构建、与 Agent 通信、提供 UI
-ui/      流程图界面（React · xyflow · ELK）
-docs/    设计文档（system-design.md）与 M0 验证记录
+agent/   游戏内 Agent（py2.7 / py3 兼容，只用标准库）：导出剧情结构、上报位置、执行跳转、读写变量
+ui/      Mimir 应用（Tauri 2 · React · xyflow · ELK）
+  src/core/   游戏库、剧情图构建、与 Agent 通信、缩略图（TypeScript）
+  src-tauri/  Rust 外壳
+docs/    设计文档（system-design.md）、迁移计划与 M0 验证记录
 ```
 
 ## 运行
 
-需要 [uv](https://docs.astral.sh/uv/) 和 Node.js。
+需要 Node.js、Rust（MSVC 工具链）和 WebView2（Windows 11 自带）。
 
 ```sh
-cd ui && npm install && npm run build   # 构建界面
-cd ../core && uv run mimir serve        # 启动 Core，浏览器打开 http://127.0.0.1:47900/
+cd ui && npm install
+npm run tauri dev      # 开发：打开 Mimir 窗口，界面改动热更新
+npm run tauri build    # 打包
 ```
 
-在界面里添加游戏文件夹（含 `game/` 的那一层），然后点「启动游戏」。第一次连接时 Agent 会导出剧情结构，之后不启动游戏也能浏览流程图。从游戏库移除游戏时，会把 Agent 文件一并清理掉。
-
-开发界面时运行 `cd ui && npm run dev`：Vite 会把 `/api` 代理到 Core。
+在窗口里添加游戏文件夹（含 `game/` 的那一层），然后点「启动游戏」。第一次连接时 Agent 会导出剧情结构，之后不启动游戏也能浏览流程图。从游戏库移除游戏时，会把 Agent 文件一并清理掉。
 
 ## 检查
 
 ```sh
-cd core && uv run pytest && uv run ruff check
-cd ui && npm run build        # 包含 tsc 类型检查
+cd ui && npm test && npm run build    # vitest；build 包含 tsc 类型检查
 ```
 
 ## 数据
 
-缓存（导出、封面、快照记录）和游戏库都放在 `%LOCALAPPDATA%/Mimir/`。不要把游戏内容提交进仓库：`testgames/` 和 `.mimir-cache/` 已加入忽略列表。
+游戏库和缓存（导出、缩略图、快照记录）放在 exe 旁边的 `data/`（便携版），没有这个文件夹时放在 `%LOCALAPPDATA%/Mimir/`。不要把游戏内容提交进仓库：`testgames/` 和 `.mimir-cache/` 已加入忽略列表。

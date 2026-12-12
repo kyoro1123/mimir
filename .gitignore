@@ -1,8 +1,6 @@
-# Python
+# Python (the agent)
 __pycache__/
 *.py[cod]
-.venv/
-*.egg-info/
 
 # Node / frontend
 node_modules/

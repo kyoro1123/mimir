@@ -4,10 +4,11 @@
 // folded away; then the content. Values are changed in the variables panel.
 
 import { useEffect, useMemo, useState } from "react";
-import { api, mediaUrl, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
+import { api, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
 import { Code } from "./Code";
 import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
+import { Thumb } from "./Thumb";
 
 type MenuBeat = Extract<Beat, { items: unknown }>;
 
@@ -285,7 +286,7 @@ export function Drawer() {
       </header>
 
       <div className="drawer-scroll">
-        {node.cover?.kind === "image" && <img className="drawer-cover" src={mediaUrl(node.cover.file, 640)} alt="" />}
+        {node.cover?.kind === "image" && <Thumb className="drawer-cover" file={node.cover.file} width={640} />}
 
         <div className="jump-box">
           <button className="primary" disabled={!connected} onClick={() => void jumpTo(selected, "auto")}>
@@ -349,7 +350,7 @@ export function Drawer() {
             <h4>场景（{images.length}）</h4>
             <div className="strip">
               {images.slice(0, 40).map((m) => (
-                <img key={m.file} src={mediaUrl(m.file, 160)} loading="lazy" title={m.name} alt="" />
+                <Thumb key={m.file} file={m.file} width={160} title={m.name} />
               ))}
             </div>
           </section>

@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
-import { mediaUrl, type StoryNode } from "./api";
+import type { StoryNode } from "./api";
+import { Thumb } from "./Thumb";
 
 export type CardData = {
   node: StoryNode;
@@ -18,7 +19,7 @@ function Cover({ node }: { node: StoryNode }) {
   const c = node.cover;
   if (!c) return <div className="cover cover-empty">{node.lines ? "💬" : "⋯"}</div>;
   if (c.kind === "movie") return <div className="cover cover-empty">🎬</div>;
-  return <img className="cover" src={mediaUrl(c.file, 320)} loading="lazy" draggable={false} alt="" />;
+  return <Thumb className="cover" file={c.file} width={320} draggable={false} />;
 }
 
 function NodeCardImpl({ data }: NodeProps<CardNode>) {

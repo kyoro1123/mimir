@@ -7,9 +7,9 @@
 #     current statement;
 #   * reads variables for the variables panel, and wraps renpy.exports.menu so
 #     every menu choice can be offered (the "unlock menu choices" helper);
-#   * writes its port and token to game/mimir_agent.json for Mimir Core.
+#   * writes its port and token to game/mimir_agent.json for Mimir.
 #
-# The agent only exports raw data; all story-graph logic lives in Mimir Core.
+# The agent only exports raw data; all story-graph logic lives in Mimir.
 #
 # Compatibility goal: Ren'Py 7 (Python 2.7) and Ren'Py 8 (Python 3).
 # Keep this file free of f-strings, type hints and other py3-only syntax.
@@ -44,7 +44,7 @@ import renpy
 
 R = renpy.exports
 
-AGENT_VERSION = "0.1.1"  # bump when the export changes: Core re-exports
+AGENT_VERSION = "0.1.1"  # bump when the export changes: Mimir re-exports
 PROTOCOL = 1
 DEFAULT_PORT = 47800
 UNDO_SLOT = "_mimir-undo"
@@ -87,7 +87,7 @@ def sid(name):
 def name_of(stmt_id):
     if stmt_id in _id_to_name:
         return _id_to_name[stmt_id]
-    # Not exported in this session (e.g. Core used a cached export): parse
+    # Not exported in this session (e.g. Mimir used a cached export): parse
     # "filename|version|serial" back into Ren'Py's tuple name.
     parts = stmt_id.rsplit("|", 2)
     if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
@@ -915,7 +915,7 @@ def _start_server():
 
     try:
         srv = Server(("127.0.0.1", DEFAULT_PORT), Handler)
-    except Exception:  # taken (another game running): any free port, Core reads it from the json
+    except Exception:  # taken (another game running): any free port, Mimir reads it from the json
         srv = Server(("127.0.0.1", 0), Handler)
 
     sys.modules["_mimir_agent_server"] = srv

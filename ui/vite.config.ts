@@ -1,13 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// In development the UI runs on Vite and proxies the API to Mimir Core.
+// The page of the Tauri app (`npm run tauri dev`). It embeds the agent from ../agent.
 export default defineConfig({
   plugins: [react()],
-  server: {
-    port: 5173,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:47900", ws: true },
-    },
-  },
+  clearScreen: false,
+  server: { port: 5173, strictPort: true, fs: { allow: [".."] } },
+  test: { setupFiles: ["src/core/test/setup.ts"] },
 });
