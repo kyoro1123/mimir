@@ -13,8 +13,9 @@ $name = "Mimir-$version"
 if (Test-Path release) { Remove-Item -Recurse -Force release }
 New-Item -ItemType Directory -Force "release\$name\data" | Out-Null
 Copy-Item (Join-Path $target "release\Mimir.exe") "release\$name\"
-# tar keeps the empty data/ folder (Compress-Archive drops it).
-tar -a -cf "release\$name-windows-x64.zip" -C release $name
+# Windows' own tar writes a real zip and keeps the empty data/ folder
+# (Compress-Archive drops it; Git's GNU tar on the PATH writes a tar instead).
+& "$env:SystemRoot\System32\tar.exe" -a -cf "release\$name-windows-x64.zip" -C release $name
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 Get-Item "release\$name\Mimir.exe", "release\$name-windows-x64.zip" | Format-Table Name, @{ n = "MB"; e = { "{0:N1}" -f ($_.Length / 1MB) } }
