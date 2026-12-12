@@ -107,7 +107,7 @@ class GameSession:
                         self.connected = True
                         await self.broadcast(self.status_msg())
                         await self._sync(c)
-                        await self.push_helpers()
+                        await self.push_unlock()
                         await self.broadcast(self.status_msg())
                         async with c.stream("GET", "/events") as resp:
                             async for line in resp.aiter_lines():
@@ -219,8 +219,8 @@ class GameSession:
                 raise HTTPException(502, r.json().get("error", "agent error"))
             return r.json()
 
-    async def push_helpers(self) -> None:
-        """Hand the player's helpers to the agent: they live only as long as the game runs."""
+    async def push_unlock(self) -> None:
+        """Tell the agent whether to unlock menu choices: it forgets when the game quits."""
         if self.connected:
             await self.agent_post("/unlock", {"on": self.project.meta["unlock"]})
 
@@ -406,10 +406,8 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
         return {
             "ready": True,
             "build": {"name": game.get("name"), "version": game.get("version"), "renpy": game.get("renpy")},
-            "stats": g.stats,
             "nodes": [n.to_json() for n in g.nodes.values()],
             "groups": g.groups,
-            "roots": g.roots,
             "visited": sorted(s.visited),
             "snapshots": s.project.meta["snapshots"],
             "favorites": s.project.meta["favorites"],
@@ -440,22 +438,13 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
 
     @app.get("/api/vars")
     async def get_vars(n: Annotated[list[str] | None, Query()] = None) -> dict[str, Any]:
-        """{path: {repr, type, size}}; undefined paths are left out."""
+        """{path: {repr, type, size, saved}}; undefined paths are left out."""
         return await session().agent_get("/vars", {"n": n or []})
 
     @app.get("/api/eval")
     async def eval_conditions(e: Annotated[list[str] | None, Query()] = None) -> dict[str, Any]:
         """Is each condition true right now? null when it cannot be evaluated safely."""
         return await session().agent_get("/eval", {"e": e or []})
-
-    @app.put("/api/unlock")
-    async def set_unlock(body: UnlockBody) -> dict[str, Any]:
-        s = session()
-        s.project.meta["unlock"] = body.on
-        s.project.save_meta()
-        await s.push_helpers()
-        await broadcast(s.status_msg())
-        return {"ok": True}
 
     @app.get("/api/vars/search")
     async def var_search(q: str) -> list[dict[str, Any]]:
@@ -475,6 +464,15 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
     @app.post("/api/vars")
     async def set_var(body: VarBody) -> dict[str, Any]:
         await session().set_var(body.name, body.value)
+        return {"ok": True}
+
+    @app.put("/api/unlock")
+    async def set_unlock(body: UnlockBody) -> dict[str, Any]:
+        s = session()
+        s.project.meta["unlock"] = body.on
+        s.project.save_meta()
+        await s.push_unlock()
+        await broadcast(s.status_msg())
         return {"ok": True}
 
     @app.post("/api/undo")

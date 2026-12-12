@@ -3,7 +3,10 @@
 # Loaded by zz_mimir.rpy at `init 999`. It:
 #   * starts a localhost-only, token-protected HTTP server in a daemon thread;
 #   * registers a periodic callback (main thread, ~20 Hz) that executes queued
-#     commands (jump / save / load / undo) and tracks the current statement;
+#     commands (jump / save / load / undo / setvar / unlock) and tracks the
+#     current statement;
+#   * reads variables for the variables panel, and wraps renpy.exports.menu so
+#     every menu choice can be offered (the "unlock menu choices" helper);
 #   * writes its port and token to game/mimir_agent.json for Mimir Core.
 #
 # The agent only exports raw data; all story-graph logic lives in Mimir Core.
@@ -124,7 +127,7 @@ def _imspec(imspec):
 
 
 def _export_node(node):
-    ast = renpy.ast
+    rast = renpy.ast  # not the stdlib ast module
     d = {
         "t": type(node).__name__,
         "f": getattr(node, "filename", None),
@@ -132,13 +135,13 @@ def _export_node(node):
         "n": nid(getattr(node, "next", None)),
     }
 
-    if isinstance(node, ast.Say):
+    if isinstance(node, rast.Say):
         d["who"] = node.who
         d["what"] = node.what
         ident = getattr(node, "identifier", None)
         if ident:
             d["tlid"] = ident
-    elif isinstance(node, ast.Menu):
+    elif isinstance(node, rast.Menu):
         items = []
         for item in node.items:
             text, cond, block = item[0], item[1], item[2]
@@ -151,28 +154,28 @@ def _export_node(node):
         d["items"] = items
         if getattr(node, "set", None):
             d["set"] = node.set
-    elif isinstance(node, ast.If):
+    elif isinstance(node, rast.If):
         d["entries"] = [{"cond": c, "b": _block_first(b)} for (c, b) in node.entries]
-    elif isinstance(node, ast.While):
+    elif isinstance(node, rast.While):
         d["cond"] = node.condition
         d["b"] = _block_first(node.block)
-    elif isinstance(node, ast.Jump):
+    elif isinstance(node, rast.Jump):
         d["target"] = node.target
         d["expr"] = bool(getattr(node, "expression", False))
-    elif isinstance(node, ast.Call):
+    elif isinstance(node, rast.Call):
         d["target"] = node.label
         d["expr"] = bool(getattr(node, "expression", False))
-    elif isinstance(node, ast.Scene):
+    elif isinstance(node, rast.Scene):
         d["img"] = _imspec(node.imspec)
         d["layer"] = getattr(node, "layer", None)
-    elif isinstance(node, ast.Show):
+    elif isinstance(node, rast.Show):
         d["img"] = _imspec(node.imspec)
-    elif isinstance(node, ast.Python):
+    elif isinstance(node, rast.Python):
         try:
             d["code"] = node.code.source[:2000]
         except Exception:
             pass
-    elif isinstance(node, ast.UserStatement):
+    elif isinstance(node, rast.UserStatement):
         d["line"] = node.line
     return d
 
@@ -195,32 +198,22 @@ def _is_init(node):
 
 def _collect_excluded(namemap):
     """Nodes outside the story flow (init-time code, per-language translation
-    blocks), the init statements themselves, and the `default` statements we
-    keep as metadata."""
-    ast = renpy.ast
+    blocks), and the init statements themselves."""
     excluded = set()
     inits = []
-    defaults = []
-    Default = getattr(ast, "Default", None)
 
     def add(n):
         excluded.add(id(n))
 
     for node in list(namemap.values()):
-        if Default is not None and isinstance(node, Default) and not _is_engine_file(node.filename):
-            defaults.append({
-                "store": getattr(node, "store", "store"),
-                "var": getattr(node, "varname", None),
-                "expr": getattr(getattr(node, "code", None), "source", None),
-            })
         if id(node) in excluded:
             continue
         if _is_init(node):
             inits.append(node)
             node.get_children(add)
-        elif isinstance(node, ast.Translate) and node.language is not None:
+        elif isinstance(node, renpy.ast.Translate) and node.language is not None:
             node.get_children(add)
-    return excluded, inits, defaults
+    return excluded, inits
 
 
 def _resolve_image(d, depth=0):
@@ -292,7 +285,7 @@ def _screen_targets():
 def build_export():
     t0 = time.time()
     namemap = renpy.game.script.namemap
-    excluded, inits, defaults = _collect_excluded(namemap)
+    excluded, inits = _collect_excluded(namemap)
 
     stmts = {}
     labels = {}
@@ -349,7 +342,6 @@ def build_export():
         "stmts": stmts,
         "images": images,
         "screens": screens,
-        "defaults": defaults,
     }
 
 
@@ -537,7 +529,7 @@ def is_saved(path):
 # words against whole paths. Words in the player's language are mapped back
 # to the game's original strings through its translation table.
 
-_SCALARS = (bool, int, float, str, text_type)
+_SCALARS = (bool, int, float) + string_types
 
 
 def _walk(max_nodes=300000, max_depth=7):
@@ -565,11 +557,7 @@ def _walk(max_nodes=300000, max_depth=7):
                     yield item
 
     for name in var_names():
-        try:
-            v = var_get(name)
-        except Exception:
-            continue
-        for item in visit(name, v, 0):
+        for item in visit(name, var_get(name), 0):
             yield item
 
 
@@ -610,7 +598,7 @@ def var_search(q, limit=200):
     hits = []
     for path, v in _walk():
         hay = path.lower()
-        if isinstance(v, (str, text_type)) and len(v) <= 80:
+        if isinstance(v, string_types) and len(v) <= 80:
             hay += " " + v.lower()
         score = 0
         for alts in groups:

@@ -1,8 +1,8 @@
 // Layout: top bar (game, browsing, status, game actions); a left rail that
-// opens the favorites or watch panel; the canvas, with its own view tools;
+// opens the favorites or variables panel; the canvas, with its own view tools;
 // the selected node's details on the right.
 
-import { useEffect } from "react";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { api, connectLive } from "./api";
 import { Drawer } from "./Drawer";
@@ -12,7 +12,7 @@ import { AddGame, GameMenu } from "./Games";
 import { LocalFlow } from "./LocalFlow";
 import { NodeNav } from "./NodeSearch";
 import { useStore, type Panel } from "./store";
-import { WatchPanel } from "./Watch";
+import { VarsPanel } from "./Vars";
 
 function TopBar() {
   const build = useStore((s) => s.build);
@@ -86,7 +86,7 @@ function TopBar() {
 
 const PANELS: { id: Panel; icon: string; title: string }[] = [
   { id: "favorites", icon: "★", title: "收藏" },
-  { id: "watch", icon: "{x}", title: "变量" },
+  { id: "vars", icon: "{x}", title: "变量" },
 ];
 
 /** VS Code-style activity rail: pick a panel; the open one again collapses it. */
@@ -178,6 +178,22 @@ export function App() {
   const loadLibrary = useStore((s) => s.loadLibrary);
   const view = useStore((s) => s.view);
   const panel = useStore((s) => s.panel);
+  const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem("mimir.panelWidth")) || 320);
+
+  // Drag the panel's edge: a wide variables table reads better.
+  const resizePanel = (e: ReactPointerEvent) => {
+    const x0 = e.clientX;
+    const w0 = panelWidth;
+    let w = w0;
+    const move = (m: PointerEvent) => setPanelWidth((w = Math.min(720, Math.max(240, w0 + m.clientX - x0))));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      localStorage.setItem("mimir.panelWidth", String(w));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   useEffect(() => {
     void load();
@@ -193,7 +209,14 @@ export function App() {
           {positions ? (
             <>
               <Rail />
-              {panel && <aside className="panel">{panel === "favorites" ? <FavoritesPanel /> : <WatchPanel />}</aside>}
+              {panel && (
+                <>
+                  <aside className="panel" style={{ width: panelWidth }}>
+                    {panel === "favorites" ? <FavoritesPanel /> : <VarsPanel />}
+                  </aside>
+                  <div className="panel-resize" onPointerDown={resizePanel} title="拖动调整宽度" />
+                </>
+              )}
               <div className="canvas">
                 {view === "global" ? <Flow /> : <LocalFlow />}
                 <CanvasTools />

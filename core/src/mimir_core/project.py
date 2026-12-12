@@ -70,7 +70,7 @@ class Project:
         meta.setdefault("snapshots", [])
         meta.setdefault("learned", [])  # [[from_key, to_key], ...]
         meta.setdefault("favorites", [])  # node keys, in the order the player added them
-        meta.setdefault("watch", [])  # variable paths the player watches
+        meta.setdefault("watch", [])  # variable paths pinned in the variables panel
         meta.setdefault("unlock", False)  # offer every menu choice, whatever its condition
         return meta
 
@@ -82,16 +82,13 @@ class Project:
 
     # ------------------------------------------------------------ agent install
 
-    def install_agent(self) -> bool:
-        """Copy the agent into game/. Returns True if anything changed."""
-        changed = False
+    def install_agent(self) -> None:
+        """Copy the agent into game/, where it is missing or out of date."""
         src = repo_agent_dir()
         for fn in AGENT_FILES:
             s, d = src / fn, self.gamedir / fn
             if not d.exists() or d.read_bytes() != s.read_bytes():
                 shutil.copy2(s, d)
-                changed = True
-        return changed
 
     def uninstall_agent(self) -> list[Path]:
         """Remove every file the agent added to the game. Returns what was removed."""
@@ -141,12 +138,10 @@ class Project:
     def has_current_export(self) -> bool:
         return self.export_path.exists() and self.meta.get("fingerprint") == self.fingerprint()
 
-    def load_cached(self) -> bool:
-        if not self.export_path.exists():
-            return False
-        self.export = load_export(self.export_path)
-        self.rebuild()
-        return True
+    def load_cached(self) -> None:
+        if self.export_path.exists():
+            self.export = load_export(self.export_path)
+            self.rebuild()
 
     def store_export(self, gz_bytes: bytes) -> None:
         self.export = loads_export(gz_bytes)
@@ -162,12 +157,6 @@ class Project:
     def rebuild(self) -> None:
         assert self.export is not None
         self.graph = build_story(self.export)
-        self._apply_learned()
-
-    def _apply_learned(self) -> None:
-        g = self.graph
-        if g is None:
-            return
         for a, b in self.meta["learned"]:
             self.add_edge(a, b, persist=False)
 
@@ -190,7 +179,7 @@ class Project:
         return True
 
     def set_list(self, name: str, items: list[str]) -> None:
-        """Replace one of the player's lists (favorites, watch)."""
+        """Replace one of the player's lists (favorites, pinned variables)."""
         self.meta[name] = items
         self.save_meta()
 

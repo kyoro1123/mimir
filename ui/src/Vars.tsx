@@ -1,0 +1,289 @@
+// Variables panel, laid out like MTool's: a two-column table of everything a
+// save holds, name | value, edited in place. Text is edited as plain text,
+// numbers step with ↑/↓ (Shift: ×10), a click flips a bool, and an edit is
+// kept when the field loses focus, as in a spreadsheet. Lists, dicts and the
+// game's objects open in place. Any value, at any depth, can be pinned on
+// top; each pin is its own path, and rows holding pinned values are marked.
+// Values refresh as the story moves; changed ones light up.
+
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { api, type VarChild, type VarValue } from "./api";
+import { useStore } from "./store";
+
+/** True for a moment after `repr` changes. */
+function useChanged(repr: string | undefined): boolean {
+  const prev = useRef(repr);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = repr;
+    if (was === undefined || repr === undefined || was === repr) return;
+    setOn(true);
+    const t = window.setTimeout(() => setOn(false), 2500);
+    return () => window.clearTimeout(t);
+  }, [repr]);
+  return on;
+}
+
+const NUMBER = new Set(["int", "float", "long"]);
+const TEXT = new Set(["str", "unicode"]);
+
+/** The text of a Python string literal (its repr), without quotes or escapes. */
+function unquote(repr: string): string {
+  const q = repr[0];
+  return repr
+    .slice(1, -1)
+    .replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c === q || c === "\\" ? c : "\\" + c));
+}
+
+/** How a value reads in the table, and whether it is edited in place. */
+function show(v: VarValue): { text: string; kind: string; editable: boolean } {
+  if (TEXT.has(v.type)) return { text: unquote(v.repr), kind: "text", editable: true };
+  if (NUMBER.has(v.type)) return { text: v.repr, kind: "number", editable: true };
+  if (v.type === "bool") return { text: v.repr, kind: "bool", editable: true };
+  if (v.type === "NoneType") return { text: "None", kind: "none", editable: true };
+  if (v.size > 0) return { text: `${v.type} · ${v.size} 项`, kind: "group", editable: false };
+  if (v.repr.startsWith("<")) return { text: v.type, kind: "group", editable: false };
+  return { text: v.repr, kind: "literal", editable: true }; // [], {}, (1, 2)...
+}
+
+function VarRow({
+  label,
+  path,
+  value,
+  level = 0,
+}: {
+  label: string;
+  /** null: shown but not addressable (a set element). */
+  path: string | null;
+  /** undefined: not loaded yet; null: undefined in the game. */
+  value: VarValue | null | undefined;
+  level?: number;
+}) {
+  const pinned = useStore((s) => (path ? s.pins.includes(path) : false));
+  const inside = useStore((s) => (path ? s.pins.filter((p) => isInside(p, path)).length : 0));
+  const togglePin = useStore((s) => s.togglePin);
+  const connected = useStore((s) => s.status.connected);
+  const varTick = useStore((s) => s.varTick);
+  const setVar = useStore((s) => s.setVar);
+  const [open, setOpen] = useState(false);
+  const [kids, setKids] = useState<VarChild[]>([]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const changed = useChanged(value?.repr);
+  const expandable = (value?.size ?? 0) > 0;
+
+  useEffect(() => {
+    if (!open || !path || !connected) return;
+    let alive = true;
+    api.varChildren(path).then(
+      (k) => alive && setKids(k),
+      () => alive && setKids([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open, path, connected, varTick]);
+
+  const s = value ? show(value) : null;
+  const editable = connected && path !== null && !!s?.editable;
+
+  const commit = () => {
+    if (draft === null || !path || !s) return;
+    setDraft(null);
+    if (draft !== s.text) void setVar(path, s.kind === "text" ? JSON.stringify(draft) : draft);
+  };
+
+  const step = (e: KeyboardEvent<HTMLInputElement>) => {
+    const n = Number(draft);
+    if (s?.kind !== "number" || draft === null || Number.isNaN(n)) return;
+    e.preventDefault();
+    const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1);
+    setDraft(String(Math.round((n + by) * 1e6) / 1e6));
+  };
+
+  let cell;
+  if (draft !== null)
+    cell = (
+      <input
+        className="var-input"
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          else if (e.key === "Escape") setDraft(null);
+          else if (e.key === "ArrowUp" || e.key === "ArrowDown") step(e);
+        }}
+        onBlur={commit}
+        title={s?.kind === "number" ? "↑/↓ 加减 1，Shift 加减 10；回车或点别处保存，Esc 取消" : "回车或点别处保存，Esc 取消"}
+      />
+    );
+  else if (value === undefined) cell = <span className="var-value muted">…</span>;
+  else if (value === null || !s) cell = <span className="var-value muted">未定义</span>;
+  else if (s.kind === "bool" && editable)
+    cell = (
+      <button
+        className={`var-bool ${s.text === "True" ? "on" : ""}`}
+        onClick={() => void setVar(path!, s.text === "True" ? "False" : "True")}
+        title="点击切换"
+      >
+        {s.text}
+      </button>
+    );
+  else
+    cell = (
+      <span
+        className={`var-value ${s.kind} ${editable ? "editable" : ""}`}
+        title={editable ? `${value.repr}\n点击修改` : value.repr}
+        onClick={editable ? () => setDraft(s.text) : expandable ? () => setOpen((o) => !o) : undefined}
+      >
+        {s.text}
+      </span>
+    );
+
+  return (
+    <>
+      <div className={`var-row ${changed ? "changed" : ""}`}>
+        <span className="var-name" style={{ paddingLeft: level * 12 }} title={path ?? label}>
+          <button className="twisty" disabled={!expandable} onClick={() => setOpen((o) => !o)}>
+            {expandable ? (open ? "▾" : "▸") : ""}
+          </button>
+          <span className="var-label">{label}</span>
+          {value?.saved === false && (
+            <span className="tag" title="不在存档里：游戏会临时重算，读档后重置">
+              临时
+            </span>
+          )}
+        </span>
+        {cell}
+        {path ? (
+          <button
+            className={`icon pin ${pinned ? "on" : inside ? "inside" : ""}`}
+            onClick={() => togglePin(path)}
+            title={pinned ? "取消固定" : inside ? `里面有 ${inside} 个固定的值；点击固定这一项` : "固定到上方"}
+          >
+            📌
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+      {open &&
+        kids.map((k) => <VarRow key={k.label} label={k.label} path={k.path} value={k} level={level + 1} />)}
+    </>
+  );
+}
+
+/** Whether `path` lies inside `outer` (a dict entry, item or field of it, at any depth). */
+function isInside(path: string, outer: string): boolean {
+  return path.length > outer.length && path.startsWith(outer) && ".[".includes(path[outer.length]);
+}
+
+/** A path as a trail a player can read: `lucy › sexual_techniques › service › level`. */
+function crumbs(path: string): string {
+  const parts = (path.match(/^[A-Za-z_]\w*|\.[A-Za-z_]\w*|\[[^\]]+\]/g) ?? [path]).map((p) =>
+    p.replace(/^\./, "").replace(/^\[\s*(['"]?)(.*)\1\s*\]$/, "$2"),
+  );
+  return (parts.length > 4 ? "… › " : "") + parts.slice(-4).join(" › ");
+}
+
+type Row = { path: string; value: VarValue | null | undefined };
+
+function Group({ title, rows, label }: { title: string; rows: Row[]; label: (path: string) => string }) {
+  if (!rows.length) return null;
+  return (
+    <>
+      <h4 className="var-group">
+        {title} <span className="muted">{rows.length}</span>
+      </h4>
+      <div className="var-table">
+        {rows.map((r) => (
+          <VarRow key={r.path} label={label(r.path)} path={r.path} value={r.value} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+const asRows = (list: (VarValue & { path: string })[]): Row[] => list.map((v) => ({ path: v.path, value: v }));
+
+export function VarsPanel() {
+  const pins = useStore((s) => s.pins);
+  const varValues = useStore((s) => s.varValues);
+  const varTick = useStore((s) => s.varTick);
+  const connected = useStore((s) => s.status.connected);
+  const fetchVars = useStore((s) => s.fetchVars);
+  const notify = useStore((s) => s.notify);
+  const [all, setAll] = useState<Row[]>([]);
+  const [filter, setFilter] = useState("");
+  const [found, setFound] = useState<Row[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void fetchVars(pins);
+  }, [pins, varTick, connected, fetchVars]);
+
+  // The whole list follows the story too, a moment after it settles.
+  useEffect(() => {
+    if (!connected) return setAll([]);
+    const t = window.setTimeout(() => api.varList().then((l) => setAll(asRows(l)), () => setAll([])), 400);
+    return () => window.clearTimeout(t);
+  }, [connected, varTick]);
+
+  const q = filter.trim().toLowerCase();
+  const shown = q ? all.filter((r) => r.path.toLowerCase().includes(q)) : all;
+
+  const lookInside = async () => {
+    if (!q) return;
+    setBusy(true);
+    try {
+      setFound(asRows(await api.varSearch(filter.trim())));
+    } catch (e) {
+      notify(`查找失败：${(e as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!connected)
+    return (
+      <div className="panel-body">
+        <h3>变量</h3>
+        <p className="muted small">启动游戏后，这里列出存档里的全部变量，可以展开查看、直接修改。</p>
+      </div>
+    );
+
+  const name = (p: string) => p.replace(/^persistent\./, "");
+  return (
+    <div className="panel-body">
+      <h3>变量</h3>
+      <input
+        className="search-input"
+        value={filter}
+        placeholder="过滤变量名"
+        onChange={(e) => (setFilter(e.target.value), setFound(null))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void lookInside();
+          else if (e.key === "Escape") (setFilter(""), setFound(null));
+        }}
+      />
+      {q && !found && (
+        <button className="link small look-inside" disabled={busy} onClick={() => void lookInside()}>
+          {busy ? "查找中…" : `↵ 到字典和对象里找「${filter.trim()}」（游戏里的中文也行）`}
+        </button>
+      )}
+
+      <Group title="固定" rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
+      {found && (
+        <>
+          <Group title="字段里找到" rows={found} label={crumbs} />
+          {!found.length && <p className="muted small">字段里也没有「{filter.trim()}」。</p>}
+        </>
+      )}
+      <Group title="存档变量" rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
+      <Group title="跨存档（图鉴、解锁记录）" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
+      {q && !shown.length && !found && <p className="muted small">没有名字里含「{filter.trim()}」的变量。</p>}
+    </div>
+  );
+}

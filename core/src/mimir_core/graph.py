@@ -28,8 +28,6 @@ from .export import Export
 # and "ref" (a label named in code) are annotations on top of it. "screen" is a
 # button of a called screen (a map, a custom menu) that jumps to a label.
 FLOW_KINDS = frozenset({"seq", "jump", "choice", "condition", "call", "dynamic", "screen"})
-# Statement types whose branches make a decision.
-DECISION_TYPES = {"Menu", "If", "While"}
 SAY_TYPES = {"Say", "TranslateSay"}
 # Convergence search depth (statements) and join candidates tried per decision.
 JOIN_HORIZON = 400

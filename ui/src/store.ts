@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
-export type Panel = "favorites" | "watch";
+export type Panel = "favorites" | "vars";
 
 type Build = { name: string | null; version: string | null; renpy: string | null };
 
@@ -18,13 +18,13 @@ type State = {
   snapshots: Set<string>;
   /** Starred nodes, in the order they were added. */
   favorites: string[];
-  /** Variable paths the player watches. */
-  watch: string[];
+  /** Variable paths pinned on top of the variables panel. */
+  pins: string[];
   /** Is each condition true right now? null: cannot tell (not pure, or an error). */
   evals: Record<string, boolean | null>;
   /** Last known in-game values by path; null: undefined in the game. */
   varValues: Record<string, VarValue | null>;
-  /** Bumped when variables may have changed (the story moved, one was set): watchers refetch. */
+  /** Bumped when variables may have changed (the story moved, one was set): shown values refetch. */
   varTick: number;
   /** Left panel, or null when collapsed. */
   panel: Panel | null;
@@ -59,7 +59,7 @@ type State = {
   setLive: (open: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
   toggleFavorite: (key: string) => void;
-  toggleWatch: (path: string) => void;
+  togglePin: (path: string) => void;
   setUnlock: (on: boolean) => void;
   fetchEvals: (exprs: string[]) => Promise<void>;
   fetchVars: (paths: string[]) => Promise<void>;
@@ -89,11 +89,11 @@ export const useStore = create<State>((set, get) => ({
   visited: new Set(),
   snapshots: new Set(),
   favorites: [],
-  watch: [],
+  pins: [],
   evals: {},
   varValues: {},
   varTick: 0,
-  panel: (localStorage.getItem("mimir.panel") as Panel | null) || null,
+  panel: (["favorites", "vars"] as const).find((p) => p === localStorage.getItem("mimir.panel")) ?? null,
   view: "global",
   history: [],
   hIndex: -1,
@@ -117,7 +117,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], evals: {}, varValues: {}, lastJump: null, selected: null, history: [], hIndex: -1 });
+        visited: new Set(), snapshots: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, lastJump: null, selected: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -133,7 +133,7 @@ export const useStore = create<State>((set, get) => ({
       visited: new Set(g.visited),
       snapshots: new Set(g.snapshots),
       favorites: g.favorites,
-      watch: g.watch,
+      pins: g.watch,
       evals: {},
       varValues: {},
       status,
@@ -223,16 +223,16 @@ export const useStore = create<State>((set, get) => ({
     api.setList("favorites", next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
   },
 
-  toggleWatch: (path) => {
-    const watch = get().watch;
-    const next = watch.includes(path) ? watch.filter((p) => p !== path) : [...watch, path];
-    set({ watch: next });
+  togglePin: (path) => {
+    const pins = get().pins;
+    const next = pins.includes(path) ? pins.filter((p) => p !== path) : [...pins, path];
+    set({ pins: next });
     api.setList("watch", next).catch((e) => get().notify(`固定列表保存失败：${(e as Error).message}`, "error"));
   },
 
   setUnlock: (on) => {
     api.setUnlock(on).then(
-      () => get().notify(on ? "已解锁全部选项：游戏里不满足条件的选项也可以选，前面标 »" : "已恢复选项的原始条件"),
+      () => get().notify(on ? "已解锁菜单选项：剧情菜单里不满足条件的选项也可以选，前面标 »" : "已恢复菜单选项的原始条件"),
       (e) => get().notify(`设置失败：${(e as Error).message}`, "error"),
     );
   },

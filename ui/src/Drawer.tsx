@@ -1,76 +1,106 @@
 // Node details, kept to what a player exploring the story needs: getting
-// there, where the scene leads and the conditions on each way (checked
-// against the running game; variables show their value on hover), then the
-// content. Changing values happens in the variables panel.
+// there; where the scene leads, each way told in the author's words (the
+// choices to pick) with whether it is open now, and the conditions behind it
+// folded away; then the content. Values are changed in the variables panel.
 
 import { useEffect, useMemo, useState } from "react";
 import { api, mediaUrl, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
-import { Code, VarToken } from "./Code";
+import { Code } from "./Code";
 import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
 
-const KIND_TAG: Partial<Record<OutEdge["kind"], string>> = {
-  screen: "界面按钮",
-  call: "调用",
-  shared: "共享场景",
-  ref: "引用",
-  learned: "实际走过",
-};
+type MenuBeat = Extract<Beat, { items: unknown }>;
 
 function stepsOf(e: OutEdge): Step[] {
   if (e.steps?.length) return e.steps;
   return e.cond ? [{ kind: "condition", text: null, cond: e.cond }] : [];
 }
 
-/** Does the condition hold right now: ✓ / ✗, or ? when it cannot be told safely. */
-function Check({ expr }: { expr: string }) {
-  const v = useStore((s) => s.evals[expr]);
-  const title =
-    v === true ? "当前满足" : v === false ? "当前不满足" : "无法判断（游戏未连接，或条件里调用了函数）";
-  return (
-    <span className={`check ${v === true ? "ok" : v === false ? "no" : ""}`} title={title}>
-      {v === true ? "✓" : v === false ? "✗" : "?"}
-    </span>
-  );
-}
+type State = "open" | "blocked" | "unknown" | "free";
 
-function StepLine({ step }: { step: Step }) {
-  if (step.kind === "screen") return <div className="step">在界面「{step.text}」里点按钮</div>;
-  if (step.kind === "choice")
-    return (
-      <div className="step">
-        选「{step.text}」
-        {step.cond && (
-          <>
-            ，需要 <Code text={step.cond} /> <Check expr={step.cond} />
-          </>
-        )}
-      </div>
-    );
-  return step.cond ? (
-    <div className="step">
-      如果 <Code text={step.cond} /> <Check expr={step.cond} />
-    </div>
-  ) : (
-    <div className="step muted">否则（前面的条件都不成立）</div>
-  );
-}
-
-function Route({ e }: { e: OutEdge }) {
-  const nodes = useStore((s) => s.nodes);
+/** Can this way be taken right now, judging by the conditions on it? */
+function useWayState(conds: string[]): State {
   const evals = useStore((s) => s.evals);
-  const open = useStore((s) => s.open);
-  const steps = stepsOf(e);
-  const results = steps.filter((s) => s.cond).map((s) => evals[s.cond!]);
-  const state = results.some((r) => r === false) ? "blocked" : results.length && results.every((r) => r) ? "open" : "";
+  if (!conds.length) return "free";
+  const r = conds.map((c) => evals[c]);
+  return r.some((v) => v === false) ? "blocked" : r.every((v) => v === true) ? "open" : "unknown";
+}
+
+const STATE_TEXT: Record<State, string> = { open: "现在可以走", blocked: "现在走不了", unknown: "有条件", free: "" };
+
+/**
+ * The conditions on a way, folded away: the code is the author's, not the
+ * player's language, so it is there to look into, not to read first.
+ */
+function Conditions({ conds }: { conds: string[] }) {
+  const evals = useStore((s) => s.evals);
+  const [open, setOpen] = useState(false);
+  if (!conds.length) return null;
   return (
-    <div className={`route ${state}`}>
-      <button className="route-target" onClick={() => open(e.to!)}>
-        → {nodes[e.to!].title}
-        {KIND_TAG[e.kind] && <span className="tag">{KIND_TAG[e.kind]}</span>}
+    <div className="conds">
+      <button className="link small" onClick={() => setOpen((o) => !o)}>
+        {open ? "▾" : "▸"} 条件（{conds.length}）
       </button>
-      {steps.map((s, i) => (
-        <StepLine key={i} step={s} />
+      {open &&
+        conds.map((c, i) => (
+          <div key={i} className="cond-line">
+            <span className={`check ${evals[c] === true ? "ok" : evals[c] === false ? "no" : ""}`}>
+              {evals[c] === true ? "✓" : evals[c] === false ? "✗" : "?"}
+            </span>
+            <Code text={c} />
+          </div>
+        ))}
+    </div>
+  );
+}
+
+/** One way to a scene, in the author's words: the choices a player makes on it. */
+function Way({ e }: { e: OutEdge }) {
+  const steps = stepsOf(e);
+  const conds = steps.flatMap((s) => (s.cond ? [s.cond] : []));
+  const state = useWayState(conds);
+  const unlock = useStore((s) => s.status.unlock);
+  const setUnlock = useStore((s) => s.setUnlock);
+  const picks = steps.filter((s) => s.kind !== "condition" && s.text);
+  // A menu choice whose own condition fails: the unlock helper opens exactly this.
+  const lockedChoice = steps.some((s) => s.kind === "choice" && s.cond) && state !== "open" && state !== "free";
+  return (
+    <div className={`way ${state}`}>
+      <span className="way-how">
+        {picks.length
+          ? picks.map((s) => (s.kind === "screen" ? `界面「${s.text}」里的按钮` : `选「${s.text}」`)).join(" › ")
+          : e.kind === "learned"
+            ? "实际玩到过的走向"
+            : conds.length
+              ? "剧情自动判断"
+              : "接着往下"}
+      </span>
+      {lockedChoice && unlock ? (
+        <span className="state open" title="游戏里这个选项前面标 »">已解锁菜单选项</span>
+      ) : (
+        STATE_TEXT[state] && <span className={`state ${state}`}>{STATE_TEXT[state]}</span>
+      )}
+      {lockedChoice && !unlock && (
+        <button className="link small" onClick={() => setUnlock(true)} title="剧情菜单里不满足条件的选项也能选（不写进存档）">
+          解锁菜单选项
+        </button>
+      )}
+      <Conditions conds={conds} />
+    </div>
+  );
+}
+
+/** A scene this one leads to, with every way there. */
+function Destination({ to, ways }: { to: string; ways: OutEdge[] }) {
+  const nodes = useStore((s) => s.nodes);
+  const open = useStore((s) => s.open);
+  return (
+    <div className="dest">
+      <button className="dest-target" onClick={() => open(to)}>
+        → {nodes[to].title}
+      </button>
+      {ways.map((e, i) => (
+        <Way key={i} e={e} />
       ))}
     </div>
   );
@@ -85,50 +115,48 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
   const label = value && /^['"](.+)['"]$/.exec(value.repr)?.[1];
   const key = label ? byLabel[label] : undefined;
   return (
-    <div className="route">
-      <div className="step">
-        由游戏运行时决定：<Code text={expr} />
-      </div>
+    <div className="dest">
       {key ? (
-        <button className="route-target" onClick={() => open(key)}>
-          现在指向 → {nodes[key].title}
+        <button className="dest-target" onClick={() => open(key)}>
+          → {nodes[key].title}
         </button>
       ) : (
-        <div className="muted small">
-          {!connected
-            ? "启动游戏后可以看到它现在指向哪里。"
-            : value
-              ? `现在的值：${value.repr}`
-              : "现在还没有值：进入这段剧情后才会算出来。"}
-        </div>
+        <div className="muted">→ 由游戏运行时决定</div>
       )}
+      <div className="way">
+        <span className="way-how muted small">
+          {key
+            ? "游戏现在算出来的去向"
+            : !connected
+              ? "启动游戏后可以看到它现在指向哪里"
+              : value
+                ? `现在的值：${value.repr}`
+                : "进入这段剧情后才会算出来"}
+        </span>
+      </div>
+      <div className="muted small">
+        <Code text={expr} />
+      </div>
     </div>
   );
 }
 
-function ChoiceBeat({ beat }: { beat: Extract<Beat, { type: "choice" | "branch" }> }) {
+/** A menu in this scene whose choices do not change where it goes. */
+function Choices({ beat }: { beat: MenuBeat }) {
   const open = useStore((s) => s.open);
   return (
-    <div className={`beat-choice ${beat.key ? "key" : ""}`}>
-      <div className="beat-choice-head">
-        {beat.type === "choice" ? "选项" : "条件"}
-        {beat.key ? " · ★ 影响后续剧情" : " · 只影响当下的台词"}
-      </div>
+    <div className="dest">
       {beat.items.map((it, i) => (
-        <div key={i} className="beat-choice-item">
-          <span className="choice-text">{it.text ?? "（默认）"}</span>
-          {it.cond && (
-            <span className="cond">
-              需要 <Code text={it.cond} /> <Check expr={it.cond} />
-            </span>
-          )}
-          {it.lines > 0 && <span className="muted"> · {it.lines} 句</span>}
-          {it.effects.length > 0 && <Code className="effects" text={it.effects.join("; ")} />}
+        <div key={i} className="choice-row">
+          <span className="choice-text">「{it.text ?? "（默认）"}」</span>
+          {it.lines > 0 && <span className="muted small"> {it.lines} 句</span>}
           {it.impacts?.map((p) => (
             <button key={p.key} className="impact" onClick={() => open(p.key)} title={`变量 ${p.var}`}>
-              → 在「{p.title}」被判断
+              影响「{p.title}」
             </button>
           ))}
+          {it.effects.length > 0 && <Code className="effects" text={it.effects.join("; ")} />}
+          <Conditions conds={it.cond ? [it.cond] : []} />
         </div>
       ))}
     </div>
@@ -206,20 +234,20 @@ export function Drawer() {
 
   const node = selected ? nodes[selected] : undefined;
   const routes = (node?.out ?? []).filter((e) => e.to && nodes[e.to]);
+  const dests = new Map<string, OutEdge[]>();
+  for (const e of routes) dests.set(e.to!, [...(dests.get(e.to!) ?? []), e]);
   const dynamic = (node?.out ?? []).filter((e) => !e.to && e.text).map((e) => e.text!);
-  const choices = (detail?.beats ?? []).filter(
-    (b): b is Extract<Beat, { type: "choice" | "branch" }> => b.type === "choice" || b.type === "branch",
-  );
+  // Menus only: an `if` that just changes a few lines is the author's code, not a choice.
+  const choices = (detail?.beats ?? []).filter((b): b is MenuBeat => b.type === "choice");
   const exprs = [
     ...routes.flatMap((e) => stepsOf(e).flatMap((s) => (s.cond ? [s.cond] : []))),
     ...choices.flatMap((b) => b.items.flatMap((it) => (it.cond ? [it.cond] : []))),
   ];
-  const paths = dynamic;
 
   // Check the conditions and read the variables against the running game,
   // again whenever the story moves or a variable changes.
   const exprKey = exprs.join("\n");
-  const pathKey = paths.join("\n");
+  const pathKey = dynamic.join("\n");
   useEffect(() => {
     if (!connected) return;
     if (exprKey) void fetchEvals(exprKey.split("\n"));
@@ -298,8 +326,8 @@ export function Drawer() {
             {(dynamic.length > 0 || routes.some((e) => e.kind === "screen")) && (
               <p className="hint small">由游戏界面决定的去向，解锁要求不在这里列出。</p>
             )}
-            {routes.map((e, i) => (
-              <Route key={i} e={e} />
+            {[...dests].map(([to, ways]) => (
+              <Destination key={to} to={to} ways={ways} />
             ))}
             {dynamic.map((x, i) => (
               <DynamicRoute key={i} expr={x} byLabel={byLabel} />
@@ -309,9 +337,9 @@ export function Drawer() {
 
         {choices.length > 0 && (
           <section>
-            <h4>这里的选择（不改变去向）</h4>
+            <h4>这里的选择</h4>
             {choices.map((b, i) => (
-              <ChoiceBeat key={i} beat={b} />
+              <Choices key={i} beat={b} />
             ))}
           </section>
         )}
