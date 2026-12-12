@@ -1,13 +1,15 @@
-// Global layered layout with ELK, computed once per graph in a web worker.
+// Global layout with ELK, computed once per graph (one game version) in a web
+// worker: the same game always gets the same picture.
+//
+// Each connected part of the story is laid out on its own with the layered
+// algorithm, top to bottom; then the parts are packed into a rectangle in
+// script order, so labels the game reaches only through code (nothing links
+// to them) fill a few rows instead of one endless strip.
 //
 // Scene groups (runs of related labels in one source file, from Core) are
-// laid out as compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a
-// scene - minigame outcomes, a conversation's branches - stays together in a
-// titled frame.
-//
-// Flow edges and shared-scene calls shape the layout; weak annotations (ref /
-// learned) are drawn on top without moving anything, so positions stay
-// stable as the player learns new edges.
+// compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a scene stays
+// together in a titled frame. Edges learned in play never shape the layout:
+// they would move nodes from one session to the next.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
@@ -21,26 +23,87 @@ export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
 export type Layout = { positions: Positions; groups: Group[] };
 
-const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared"]);
+const LAYOUT_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "shared", "ref"]);
 
 const elk = new ELK({ workerUrl: elkWorkerUrl });
+
+/** One connected part, laid out at the origin. */
+type Part = { w: number; h: number; positions: Positions; groups: Group[] };
 
 export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[]): Promise<Layout> {
   const keys = new Set(nodes.map((n) => n.key));
   const titles = new Map(sceneGroups.map((g) => ["g:" + g.id, g.title]));
   const groupOf = new Map<string, string>();
   for (const n of nodes) if (n.group) groupOf.set(n.key, "g:" + n.group);
+  const links = (n: StoryNode) => n.out.filter((e) => e.to && keys.has(e.to) && e.to !== n.key && LAYOUT_KINDS.has(e.kind));
 
-  const leaf = (n: StoryNode): ElkNode => ({ id: n.key, width: NODE_W, height: NODE_H });
-  const groups = new Map<string, ElkNode>();
-  const top: ElkNode[] = [];
+  // Script order: where each label is written.
+  const sorted = [...nodes].sort((a, b) => (a.file ?? "~").localeCompare(b.file ?? "~") || (a.line ?? 0) - (b.line ?? 0));
+
+  // Connected parts, over layout edges and scene groups.
+  const root = new Map<string, string>();
+  const find = (k: string): string => {
+    const r = root.get(k) ?? k;
+    if (r === k) return k;
+    const top = find(r);
+    root.set(k, top);
+    return top;
+  };
+  const join = (a: string, b: string) => root.set(find(a), find(b));
   for (const n of nodes) {
+    const g = groupOf.get(n.key);
+    if (g) join(n.key, g);
+    for (const e of links(n)) join(n.key, e.to!);
+  }
+  const parts = new Map<string, StoryNode[]>();
+  for (const n of sorted) {
+    const r = find(n.key);
+    if (!parts.has(r)) parts.set(r, []);
+    parts.get(r)!.push(n);
+  }
+
+  const laid = await Promise.all(
+    [...parts.values()].map((members): Promise<Part> | Part =>
+      members.length === 1 && !groupOf.has(members[0].key)
+        ? { w: NODE_W, h: NODE_H, positions: { [members[0].key]: { x: 0, y: 0 } }, groups: [] }
+        : layoutPart(members, groupOf, titles, links),
+    ),
+  );
+
+  const packed = await elk.layout({
+    id: "pack",
+    layoutOptions: { "elk.algorithm": "rectpacking", "elk.aspectRatio": "1.6", "elk.spacing.nodeNode": "100" },
+    children: laid.map((p, i) => ({ id: String(i), width: p.w, height: p.h })),
+  });
+
+  const positions: Positions = {};
+  const groups: Group[] = [];
+  packed.children!.forEach((box, i) => {
+    const dx = box.x ?? 0;
+    const dy = box.y ?? 0;
+    for (const [k, p] of Object.entries(laid[i].positions)) positions[k] = { x: dx + p.x, y: dy + p.y };
+    for (const g of laid[i].groups) groups.push({ ...g, x: dx + g.x, y: dy + g.y });
+  });
+  return { positions, groups };
+}
+
+async function layoutPart(
+  members: StoryNode[],
+  groupOf: Map<string, string>,
+  titles: Map<string, string>,
+  links: (n: StoryNode) => StoryNode["out"],
+): Promise<Part> {
+  const inPart = new Set(members.map((n) => n.key));
+  const leaf = (n: StoryNode): ElkNode => ({ id: n.key, width: NODE_W, height: NODE_H });
+  const frames = new Map<string, ElkNode>();
+  const top: ElkNode[] = [];
+  for (const n of members) {
     const gid = groupOf.get(n.key);
     if (!gid) {
       top.push(leaf(n));
       continue;
     }
-    let g = groups.get(gid);
+    let g = frames.get(gid);
     if (!g) {
       g = {
         id: gid,
@@ -48,7 +111,7 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
         children: [],
         edges: [],
       };
-      groups.set(gid, g);
+      frames.set(gid, g);
       top.push(g);
     }
     g.children!.push(leaf(n));
@@ -57,38 +120,38 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
   // An edge lives in the lowest container holding both ends.
   const rootEdges: ElkExtendedEdge[] = [];
   const seen = new Set<string>();
-  for (const n of nodes)
-    for (const e of n.out) {
-      if (!e.to || !keys.has(e.to) || e.to === n.key || !LAYOUT_KINDS.has(e.kind)) continue;
+  for (const n of members)
+    for (const e of links(n)) {
+      if (!inPart.has(e.to!)) continue;
       const id = `${n.key}->${e.to}`;
       if (seen.has(id)) continue;
       seen.add(id);
-      const edge = { id, sources: [n.key], targets: [e.to] };
+      const edge = { id, sources: [n.key], targets: [e.to!] };
       const ga = groupOf.get(n.key);
-      if (ga && ga === groupOf.get(e.to)) groups.get(ga)!.edges!.push(edge);
+      if (ga && ga === groupOf.get(e.to!)) frames.get(ga)!.edges!.push(edge);
       else rootEdges.push(edge);
     }
 
-  const res = await elk.layout({
-    id: "root",
+  const graph: ElkNode = {
+    id: "part",
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      "elk.padding": "[top=0,left=0,bottom=0,right=0]",
       "elk.layered.spacing.nodeNodeBetweenLayers": "70",
       "elk.spacing.nodeNode": "36",
-      "elk.spacing.componentComponent": "100",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
-      "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
-      "elk.separateConnectedComponents": "true",
+      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
     },
     children: top,
     edges: rootEdges,
-  });
+  };
+  const res = await elk.layout(graph);
 
-  // ELK child coordinates are relative to their parent: make them absolute.
+  // ELK child coordinates are relative to their parent: make them relative to the part.
   const positions: Positions = {};
-  const outGroups: Group[] = [];
+  const groups: Group[] = [];
   for (const c of res.children ?? []) {
     const x = c.x ?? 0;
     const y = c.y ?? 0;
@@ -98,12 +161,12 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
         positions[k.id] = { x: x + (k.x ?? 0), y: y + (k.y ?? 0) };
         ks.push(k.id);
       }
-      outGroups.push({ id: c.id, title: titles.get(c.id) ?? "", x, y, w: c.width ?? 0, h: c.height ?? 0, keys: ks });
+      groups.push({ id: c.id, title: titles.get(c.id) ?? "", x, y, w: c.width ?? 0, h: c.height ?? 0, keys: ks });
     } else {
       positions[c.id] = { x, y };
     }
   }
-  return { positions, groups: outGroups };
+  return { w: res.width ?? 0, h: res.height ?? 0, positions, groups };
 }
 
 /** Edges a player can travel: they define neighbourhoods and hop distances. */

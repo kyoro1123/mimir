@@ -9,11 +9,11 @@ import {
   type Edge,
   type NodeMouseHandler,
 } from "@xyflow/react";
-import type { OutEdge, StoryNode } from "./api";
+import type { StoryNode } from "./api";
 import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { SceneFrame, type FrameNode } from "./SceneFrame";
-import { useStore } from "./store";
+import { useStore, type Link } from "./store";
 
 export const nodeTypes = { card: NodeCard, scene: SceneFrame };
 const NEAR_HOPS = 2;
@@ -48,12 +48,27 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   return dist;
 }
 
+/**
+ * What stays lit while something is picked: a connection and its two ends, or
+ * a node, its neighbours and the connections between them. null: nothing picked.
+ */
+export function useHighlight(nodes: Record<string, StoryNode>, selected: string | null, edge: Link | null) {
+  return useMemo(() => {
+    if (edge) return { node: (k: string) => k === edge.from || k === edge.to, edge: (a: string, b: string) => a === edge.from && b === edge.to };
+    if (!selected || !nodes[selected]) return null;
+    const near = new Set([selected]);
+    for (const n of Object.values(nodes))
+      for (const e of n.out)
+        if (e.to && nodes[e.to]) {
+          if (n.key === selected) near.add(e.to);
+          if (e.to === selected) near.add(n.key);
+        }
+    return { node: (k: string) => near.has(k), edge: (a: string, b: string) => a === selected || b === selected };
+  }, [nodes, selected, edge]);
+}
+
 /** Scene groups take turns through these hues, like the branches of a mind map. */
 const HUES = [220, 160, 280, 30, 190, 340, 100, 250];
-
-export function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
-  return { className: `e-${kind}` };
-}
 
 export function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
@@ -74,11 +89,15 @@ export function Flow() {
   const jumpTo = useStore((s) => s.jumpTo);
   const rf = useReactFlow();
 
+  const edge = useStore((s) => s.edge);
+  const selectEdge = useStore((s) => s.selectEdge);
   const dist = useMemo(() => hops(nodes, current, NEAR_HOPS + 1), [nodes, current]);
+  const lit = useHighlight(nodes, selected, edge);
 
   const rfNodes: (CardNode | FrameNode)[] = useMemo(() => {
     if (!positions) return [];
-    const isDim = (k: string) => current !== null && (dist.get(k) ?? Infinity) > NEAR_HOPS;
+    // Something picked: everything else steps back. Otherwise: what is far from the game's position.
+    const isDim = (k: string) => (lit ? !lit.node(k) : current !== null && (dist.get(k) ?? Infinity) > NEAR_HOPS);
     // Frames first: React Flow paints later nodes on top.
     const frames: FrameNode[] = groups.map((g, i) => ({
       id: g.id,
@@ -114,35 +133,36 @@ export function Flow() {
       },
     }));
     return [...frames, ...cards];
-  }, [nodes, positions, groups, visited, current, selected, dist]);
+  }, [nodes, positions, groups, visited, current, selected, dist, lit]);
 
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
     for (const n of Object.values(nodes)) {
       n.out.forEach((e, i) => {
         if (!e.to || !nodes[e.to]) return;
-        const focusEdge = n.key === current || n.key === selected;
-        const far =
-          current !== null &&
-          ((dist.get(n.key) ?? Infinity) > NEAR_HOPS || (dist.get(e.to) ?? Infinity) > NEAR_HOPS);
+        const on = lit ? lit.edge(n.key, e.to) : n.key === current;
+        const far = lit
+          ? !on
+          : current !== null &&
+            ((dist.get(n.key) ?? Infinity) > NEAR_HOPS || (dist.get(e.to) ?? Infinity) > NEAR_HOPS);
         out.push({
           id: `${n.key}->${e.to}#${i}`,
           source: n.key,
           target: e.to,
           type: "default",
-          ...edgeStyle(e.kind),
-          label: focusEdge && e.text ? truncate(e.text, 48) : undefined,
+          className: `e-${e.kind}${lit && on ? " lit" : ""}`,
+          label: on && e.text ? truncate(e.text, 48) : undefined,
           labelBgPadding: [8, 4],
           labelBgBorderRadius: 10,
           animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
           markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
-          style: far ? { opacity: 0.15 } : undefined,
-          zIndex: focusEdge ? 10 : 0,
+          style: far ? { opacity: lit ? 0.06 : 0.15 } : undefined,
+          zIndex: on ? 10 : 0,
         });
       });
     }
     return out;
-  }, [nodes, current, selected, dist]);
+  }, [nodes, current, dist, lit]);
 
   // Center on a node with a short animation, keeping the user's zoom.
   const centerOn = useCallback(
@@ -203,6 +223,7 @@ export function Flow() {
       nodeTypes={nodeTypes}
       onNodeClick={onNodeClick}
       onNodeDoubleClick={onNodeDoubleClick}
+      onEdgeClick={(_, e) => selectEdge({ from: e.source, to: e.target })}
       onPaneClick={() => select(null)}
       onMoveStart={(event) => {
         // A user pan/zoom (event is set) pauses follow mode.

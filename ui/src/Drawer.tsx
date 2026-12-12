@@ -76,12 +76,20 @@ function Way({ e, state }: { e: OutEdge; state: State }) {
   );
 }
 
-/** A scene this one leads to, with every way there. */
-function Destination({ to, ways, states }: { to: string; ways: OutEdge[]; states: State[] }) {
+/** A scene this one leads to, with every way there. A click lights the connection up on the canvas. */
+function Destination({ from, to, ways, states }: { from: string; to: string; ways: OutEdge[]; states: State[] }) {
   const nodes = useStore((s) => s.nodes);
   const open = useStore((s) => s.open);
+  const lit = useStore((s) => s.edge?.from === from && s.edge.to === to);
+  const selectEdge = useStore((s) => s.selectEdge);
   return (
-    <div className="dest">
+    <div
+      className={`dest pickable ${lit ? "lit" : ""}`}
+      onClick={(e) => {
+        // Buttons and variables inside keep their own clicks.
+        if (!(e.target as HTMLElement).closest("button, .var-token")) selectEdge(lit ? null : { from, to });
+      }}
+    >
       <button className="dest-target" onClick={() => open(to)}>
         {nodes[to].title}
       </button>
@@ -279,7 +287,7 @@ export function Drawer() {
           <section>
             <h4>去向</h4>
             {reachable.map(([to, ways, states]) => (
-              <Destination key={to} to={to} ways={ways} states={states} />
+              <Destination key={to} from={selected} to={to} ways={ways} states={states} />
             ))}
             {dynamic.map((x, i) => (
               <DynamicRoute key={i} expr={x} byLabel={byLabel} />
@@ -291,7 +299,7 @@ export function Drawer() {
           <section className="blocked">
             <h4>条件未满足</h4>
             {blocked.map(([to, ways, states]) => (
-              <Destination key={to} to={to} ways={ways} states={states} />
+              <Destination key={to} from={selected} to={to} ways={ways} states={states} />
             ))}
           </section>
         )}

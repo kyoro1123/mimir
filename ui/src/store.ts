@@ -3,6 +3,7 @@ import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, typ
 import { layoutGraph, type Group, type Positions } from "./layout";
 
 export type Panel = "favorites" | "vars";
+export type Link = { from: string; to: string };
 
 type Build = { name: string | null; version: string | null; renpy: string | null };
 
@@ -37,6 +38,8 @@ type State = {
   hIndex: number;
   status: Status;
   selected: string | null;
+  /** A highlighted connection: picked on the canvas or among the selected node's destinations. */
+  edge: Link | null;
   follow: boolean;
   /** Bumped to ask the canvas to center on `focusKey`. */
   focusTick: number;
@@ -49,6 +52,7 @@ type State = {
   loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
+  selectEdge: (edge: Link | null) => void;
   focus: (key: string) => void;
   setFollow: (on: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
@@ -94,6 +98,7 @@ export const useStore = create<State>((set, get) => ({
   depth: 3,
   status: emptyStatus,
   selected: null,
+  edge: null,
   follow: true,
   focusTick: 0,
   focusKey: null,
@@ -110,7 +115,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, history: [], hIndex: -1 });
+        visited: new Set(), snapshots: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -184,7 +189,7 @@ export const useStore = create<State>((set, get) => ({
       case "game":
         // Another game was opened (or the open one removed): drop the old graph,
         // so the canvas remounts and fits the new one.
-        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, follow: true, history: [], hIndex: -1 });
+        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, edge: null, follow: true, history: [], hIndex: -1 });
         void get().load();
         void get().loadLibrary();
         break;
@@ -250,7 +255,7 @@ export const useStore = create<State>((set, get) => ({
     const { history, hIndex, nodes } = get();
     const key = history[hIndex + delta];
     if (!key || !nodes[key]) return;
-    set({ hIndex: hIndex + delta, selected: key });
+    set({ hIndex: hIndex + delta, selected: key, edge: null });
     get().focus(key);
   },
 
@@ -259,10 +264,11 @@ export const useStore = create<State>((set, get) => ({
 
   select: (key) =>
     set((s) => {
-      if (!key || key === s.history[s.hIndex]) return { selected: key };
+      if (!key || key === s.history[s.hIndex]) return { selected: key, edge: null };
       const history = [...s.history.slice(0, s.hIndex + 1), key].slice(-200);
-      return { selected: key, history, hIndex: history.length - 1 };
+      return { selected: key, edge: null, history, hIndex: history.length - 1 };
     }),
+  selectEdge: (edge) => set({ edge }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
   notify: (text, level = "info") => {
