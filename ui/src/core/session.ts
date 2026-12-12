@@ -1,18 +1,17 @@
 // One open game: its project plus the live link to its running agent. It
-// translates statement positions into story nodes, takes snapshots, learns
-// transitions it observes, and makes thumbnails.
+// translates statement positions into story nodes, learns transitions it
+// observes, and makes thumbnails.
 
 import type { LiveMsg, Status } from "../api";
 import { Agent } from "./agent";
 import { Project } from "./project";
 import { thumbnail } from "./thumbs";
 
-const SNAPSHOT_AT = new Set(["Say", "TranslateSay", "Menu"]); // first interactive statement in a node
 const JUMP_SETTLE = 1500; // ms after a jump during which transitions are not "natural"
 const RETRY = 1500; // ms between attempts to reach the agent
 
 export type Broadcast = (msg: LiveMsg) => void;
-type Event = { evt?: string; stmt?: string; level?: number; type?: string; main_menu?: boolean } & Record<string, unknown>;
+type Event = { evt?: string; stmt?: string; level?: number; main_menu?: boolean } & Record<string, unknown>;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,8 +20,6 @@ export class GameSession {
   current: string | null = null;
   mainMenu = false;
   visited = new Set<string>();
-  tainted = false; // state came from a direct jump: never snapshot it
-  private pendingSnapshot: string | null = null;
   private lastJump = 0;
   status: Status["status"] = "waiting";
   private stopped = new AbortController();
@@ -137,22 +134,9 @@ export class GameSession {
         this.broadcast({ type: "visited", keys: [key] });
       }
       this.broadcast({ type: "pos", key });
-      if (!this.tainted && !p.hasSnapshot(key)) this.pendingSnapshot = key;
     } else if (key === null && this.mainMenu && this.current !== null) {
       this.current = null;
       this.broadcast({ type: "pos", key: null });
-    }
-
-    // Snapshot once the node reaches its first interactive statement.
-    if (key && this.pendingSnapshot === key && SNAPSHOT_AT.has(evt.type ?? "") && evt.level === 0 && !this.tainted) {
-      this.pendingSnapshot = null;
-      try {
-        await this.post("/save", { slot: await Project.snapshotSlot(key) });
-        await p.markSnapshot(key);
-        this.broadcast({ type: "snapshot", key });
-      } catch {
-        // no snapshot this time: the next visit tries again
-      }
     }
   }
 
@@ -172,21 +156,12 @@ export class GameSession {
     return this.need().get<T>(path, query, 60_000);
   }
 
-  /** Jump the game to a node, through its snapshot when there is one. */
+  /** Jump the game to a node, with the variables as they are now. */
   async jump(key: string): Promise<void> {
-    const p = this.project;
-    const node = p.graph?.nodes.get(key);
+    const node = this.project.graph?.nodes.get(key);
     if (!node) throw new Error("没有这个节点");
-    const useSnapshot = p.hasSnapshot(key);
     this.lastJump = Date.now();
-    this.pendingSnapshot = null;
-    if (useSnapshot) {
-      await this.post("/load", { slot: await Project.snapshotSlot(key) });
-      this.tainted = false;
-    } else {
-      await this.post("/jump", { target: node.stmts[0] });
-      this.tainted = true;
-    }
+    await this.post("/jump", { target: node.stmts[0] });
   }
 
   /** Tell the agent whether to unlock menu choices: it forgets when the game quits. */
@@ -196,7 +171,6 @@ export class GameSession {
 
   async setVar(name: string, value: string): Promise<void> {
     await this.post("/setvar", { name, value });
-    this.tainted = true; // no longer the state a normal playthrough reaches
   }
 
   thumbnail(file: string, width: number): Promise<string> {

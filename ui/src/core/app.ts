@@ -119,7 +119,6 @@ export const app = {
       nodes: [...g.nodes.values()].map(card),
       groups: g.groups,
       visited: [...session.visited].sort(),
-      snapshots: meta.snapshots,
       favorites: meta.favorites,
       watch: meta.watch,
     };

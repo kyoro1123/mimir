@@ -3,7 +3,7 @@
 # Loaded by zz_mimir.rpy at `init 999`. It:
 #   * starts a localhost-only, token-protected HTTP server in a daemon thread;
 #   * registers a periodic callback (main thread, ~20 Hz) that executes queued
-#     commands (jump / save / load / setvar / unlock) and tracks the
+#     commands (jump / setvar / unlock) and tracks the
 #     current statement;
 #   * reads variables for the variables panel, and wraps renpy.exports.menu so
 #     every menu choice can be offered (the "unlock menu choices" helper);
@@ -404,14 +404,6 @@ def _in_game():
     return not getattr(renpy.store, "main_menu", False)
 
 
-def _save(slot):
-    try:
-        R.take_screenshot()
-    except Exception:
-        pass
-    R.save(slot)
-
-
 # Variables, addressed by Python access paths from the store: `kim.love`,
 # `inventory[2]`, `flags['met']`. Paths are walked step by step, never eval'd.
 
@@ -673,19 +665,6 @@ def _run_command(cmd):
     op = cmd.get("op")
     level = R.context_nesting_level()
 
-    if op == "save":
-        if not _in_game():
-            raise Exception("not in game (main menu)")
-        _save(cmd["slot"])
-        return
-
-    if op == "load":
-        slot = cmd["slot"]
-        if not R.can_load(slot):
-            raise Exception("no such slot: %s" % slot)
-        R.load(slot)  # does not return on success
-        raise Exception("load refused (save token check?)")
-
     if op == "unlock":
         _helpers["unlock"] = bool(cmd.get("on"))
         return
@@ -697,7 +676,7 @@ def _run_command(cmd):
             raise Exception("not a Python literal (e.g. 5, True, 'kim'): %s" % cmd["value"])
         var_set(cmd["name"], value)
         # A save holds the state from the start of the current statement:
-        # without this, saving (or Mimir's snapshot) right now would drop the change.
+        # without this, saving right now would drop the change.
         R.retain_after_load()
         R.restart_interaction()  # redraw screens showing the variable
         publish({"evt": "var", "name": cmd["name"], "value": var_info(cmd["name"])})
@@ -731,11 +710,9 @@ def _track_position():
         return
     _state["pos"] = cur
     _state["level"] = level
-    node = renpy.game.script.namemap.get(cur) if cur is not None else None
     publish({
         "evt": "pos",
         "stmt": sid(cur),
-        "type": type(node).__name__ if node is not None else None,
         "level": level,
         "main_menu": not _in_game(),
     })
@@ -747,7 +724,7 @@ def _control_flow():
 
 
 def periodic():
-    # Commands first. Control-flow exceptions (jump / load) must propagate out
+    # Commands first. Control-flow exceptions (a jump) must propagate out
     # of the interaction, exactly like a screen action's would. Restart
     # exceptions derive from BaseException and pass through untouched.
     try:
@@ -847,7 +824,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op not in ("jump", "save", "load", "setvar", "unlock"):
+        if op not in ("jump", "setvar", "unlock"):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()

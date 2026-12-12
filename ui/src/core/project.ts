@@ -1,7 +1,7 @@
 // A game project: its cache directory, story graph and persistent metadata.
 //
 //     <data>/games/<game_id>/
-//         meta.json          fingerprint, snapshots, learned edges, the player's lists and helpers
+//         meta.json          fingerprint, learned edges, the player's lists and helpers
 //         export.json.gz     raw agent export (single source of truth)
 //         thumbs/            thumbnail cache
 
@@ -20,7 +20,6 @@ const SKIP_DIRS = new Set(["saves", "cache", "__pycache__", "tl"]);
 
 export type Meta = {
   fingerprint: string | null;
-  snapshots: string[];
   learned: [string, string][];
   favorites: string[]; // node keys, in the order the player added them
   watch: string[]; // variable paths pinned in the variables panel
@@ -60,7 +59,7 @@ export class Project {
     const dir = join(await dataRoot, "games", `${[...baseName(root)].slice(0, 40).join("")}-${id}`);
     const meta = (await readJson<Partial<Meta>>(join(dir, "meta.json"))) ?? {};
     return new Project(root, dir, {
-      fingerprint: null, snapshots: [], learned: [], favorites: [], watch: [], unlock: false, ...meta,
+      fingerprint: null, learned: [], favorites: [], watch: [], unlock: false, ...meta,
     });
   }
 
@@ -150,8 +149,8 @@ export class Project {
     await writeFile(this.exportPath, gz);
     const fp = await this.fingerprint();
     if (this.meta.fingerprint !== fp) {
-      // The game changed: snapshots and learned edges may no longer apply.
-      Object.assign(this.meta, { fingerprint: fp, snapshots: [], learned: [] });
+      // The game changed: learned edges may no longer apply.
+      Object.assign(this.meta, { fingerprint: fp, learned: [] });
     }
     await this.saveMeta();
     await this.rebuild(gz);
@@ -185,22 +184,6 @@ export class Project {
   /** Replace one of the player's lists (favorites, pinned variables). */
   async setList(name: "favorites" | "watch", items: string[]): Promise<void> {
     this.meta[name] = items;
-    await this.saveMeta();
-  }
-
-  // ------------------------------------------------------------ snapshots
-
-  static async snapshotSlot(key: string): Promise<string> {
-    return "_mimir-n-" + (await sha1(key)).slice(0, 12);
-  }
-
-  hasSnapshot(key: string): boolean {
-    return this.meta.snapshots.includes(key);
-  }
-
-  async markSnapshot(key: string): Promise<void> {
-    if (this.hasSnapshot(key)) return;
-    this.meta.snapshots.push(key);
     await this.saveMeta();
   }
 }

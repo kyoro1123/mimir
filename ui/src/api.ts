@@ -70,7 +70,6 @@ export type Story = {
   nodes: StoryNode[];
   groups: SceneGroup[];
   visited: string[];
-  snapshots: string[];
   favorites: string[];
   /** Pinned variable paths. */
   watch: string[];
@@ -81,7 +80,6 @@ export type LiveMsg =
   | { type: "pos"; key: string | null }
   | { type: "visited"; keys: string[] }
   | { type: "edge"; from: string; to: string }
-  | { type: "snapshot"; key: string }
   | { type: "var"; name: string; value: VarValue | null }
   | { type: "graph" }
   | { type: "game" }

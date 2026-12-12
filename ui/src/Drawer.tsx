@@ -9,7 +9,6 @@ import { ChevronDown, ChevronRight, CornerDownRight, Play, RectangleHorizontal, 
 import { RE_ASSIGN } from "./core/graph";
 import { Code } from "./Code";
 import { plain } from "./Flow";
-import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
 import { Thumb } from "./Thumb";
 
@@ -176,38 +175,11 @@ function Choices({ beat }: { beat: MenuBeat }) {
   );
 }
 
-/**
- * The closest earlier node with a snapshot: entering there restores a complete
- * state, so the story can be played on into `key` instead of jumping straight
- * in (scenes that need earlier setup can break when entered directly).
- */
-function nearestSnapshot(
-  key: string,
-  preds: Map<string, string[]>,
-  snapshots: Set<string>,
-): { key: string; hops: number } | null {
-  const seen = new Set([key]);
-  let frontier = [key];
-  for (let hops = 1; hops <= 8 && frontier.length; hops++) {
-    const next: string[] = [];
-    for (const k of frontier)
-      for (const p of preds.get(k) ?? []) {
-        if (seen.has(p)) continue;
-        if (snapshots.has(p)) return { key: p, hops };
-        seen.add(p);
-        next.push(p);
-      }
-    frontier = next;
-  }
-  return null;
-}
-
 export function Drawer() {
   const selected = useStore((s) => s.selected);
   const nodes = useStore((s) => s.nodes);
   const current = useStore((s) => s.status.current);
   const connected = useStore((s) => s.status.connected);
-  const snapshots = useStore((s) => s.snapshots);
   const varTick = useStore((s) => s.varTick);
   const select = useStore((s) => s.select);
   const jumpTo = useStore((s) => s.jumpTo);
@@ -232,14 +204,6 @@ export function Drawer() {
       alive = false;
     };
   }, [selected]);
-
-  const preds = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const n of Object.values(nodes))
-      for (const e of n.out)
-        if (e.to && FLOW_KINDS.has(e.kind)) m.set(e.to, [...(m.get(e.to) ?? []), n.key]);
-    return m;
-  }, [nodes]);
 
   const byLabel = useMemo(() => {
     const m: Record<string, string> = {};
@@ -270,7 +234,6 @@ export function Drawer() {
   }, [connected, exprKey, pathKey, varTick, fetchEvals, fetchVars]);
 
   if (!selected || !node) return null;
-  const entry = snapshots.has(selected) ? null : nearestSnapshot(selected, preds, snapshots);
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
   const images = node.media.filter((m) => m.kind === "image");
   // Where it leads, split by whether the way is open now: the heading says it once.
@@ -315,12 +278,6 @@ export function Drawer() {
       </header>
 
       <div className="drawer-scroll">
-        {entry && (
-          <button className="from" disabled={!connected} onClick={() => void jumpTo(entry.key)} data-tip={`往前 ${entry.hops} 步，带着前面的状态玩过来`}>
-            从「{nodes[entry.key].title}」开始
-          </button>
-        )}
-
         {(reachable.length > 0 || dynamic.length > 0) && (
           <section>
             <h4>去向</h4>

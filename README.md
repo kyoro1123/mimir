@@ -30,4 +30,4 @@ cd ui && npm test && npm run build    # vitest；build 包含 tsc 类型检查
 
 ## 数据
 
-游戏库和缓存（导出、缩略图、快照记录）放在 exe 旁边的 `data/`（便携版），没有这个文件夹时放在 `%LOCALAPPDATA%/Mimir/`。不要把游戏内容（导出、截图、脚本）提交进仓库：`testgames/` 和 `.mimir-cache/` 已加入忽略列表。
+游戏库和缓存（导出、缩略图、玩到过的连线）放在 exe 旁边的 `data/`（便携版），没有这个文件夹时放在 `%LOCALAPPDATA%/Mimir/`。不要把游戏内容（导出、截图、脚本）提交进仓库：`testgames/` 和 `.mimir-cache/` 已加入忽略列表。

@@ -16,7 +16,6 @@ type State = {
   positions: Positions | null;
   groups: Group[];
   visited: Set<string>;
-  snapshots: Set<string>;
   /** Starred nodes, in the order they were added. */
   favorites: string[];
   /** Variable paths pinned on top of the variables panel. */
@@ -94,7 +93,6 @@ export const useStore = create<State>((set, get) => ({
   positions: null,
   groups: [],
   visited: new Set(),
-  snapshots: new Set(),
   favorites: [],
   pins: [],
   evals: {},
@@ -121,7 +119,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g) {
       // No game open, or not exported yet: nothing to draw. (Status comes live.)
       set({ loading: false, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
+        visited: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -135,7 +133,6 @@ export const useStore = create<State>((set, get) => ({
       positions,
       groups,
       visited: new Set(g.visited),
-      snapshots: new Set(g.snapshots),
       favorites: g.favorites,
       pins: g.watch,
       evals: {},
@@ -173,9 +170,6 @@ export const useStore = create<State>((set, get) => ({
           m.keys.forEach((k) => visited.add(k));
           return { visited };
         });
-        break;
-      case "snapshot":
-        set((s) => ({ snapshots: new Set(s.snapshots).add(m.key) }));
         break;
       case "edge":
         set((s) => {
