@@ -105,3 +105,67 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
   }
   return { positions, groups: outGroups };
 }
+
+/** Edges a player can travel: they define neighbourhoods and hop distances. */
+export const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "learned"]);
+
+/**
+ * Local sheet: the focus node, what leads to it and where it leads, `depth`
+ * hops each way. Each node sits on its hop distance (ancestors above, what
+ * follows below; a node in both counts as following), and only edges going
+ * down that order shape the layout, so arrows read top to bottom.
+ */
+export async function layoutLocal(
+  nodes: Record<string, StoryNode>,
+  focus: string,
+  depth: number,
+): Promise<{ positions: Positions; keys: string[] }> {
+  const succ = new Map<string, string[]>();
+  const pred = new Map<string, string[]>();
+  const add = (m: Map<string, string[]>, a: string, b: string) => m.set(a, [...(m.get(a) ?? []), b]);
+  for (const n of Object.values(nodes))
+    for (const e of n.out)
+      if (e.to && nodes[e.to] && e.to !== n.key && FLOW_KINDS.has(e.kind)) {
+        add(succ, n.key, e.to);
+        add(pred, e.to, n.key);
+      }
+
+  const layer = new Map([[focus, 0]]);
+  const walk = (adj: Map<string, string[]>, sign: number) => {
+    let frontier = [focus];
+    for (let d = 1; d <= depth; d++) {
+      const next: string[] = [];
+      for (const k of frontier)
+        for (const m of adj.get(k) ?? [])
+          if (!layer.has(m)) {
+            layer.set(m, sign * d);
+            next.push(m);
+          }
+      frontier = next;
+    }
+  };
+  walk(succ, 1);
+  walk(pred, -1);
+
+  const keys = [...layer.keys()];
+  const edges = keys.flatMap((a) =>
+    [...new Set(succ.get(a) ?? [])]
+      .filter((b) => layer.has(b) && layer.get(b)! > layer.get(a)!)
+      .map((b) => ({ id: `${a}->${b}`, sources: [a], targets: [b] })),
+  );
+  const res = await elk.layout({
+    id: "local",
+    layoutOptions: {
+      "elk.algorithm": "layered",
+      "elk.direction": "DOWN",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "70",
+      "elk.spacing.nodeNode": "36",
+      "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+    },
+    children: keys.map((k) => ({ id: k, width: NODE_W, height: NODE_H })),
+    edges,
+  });
+  const positions: Positions = {};
+  for (const c of res.children ?? []) positions[c.id] = { x: c.x ?? 0, y: c.y ?? 0 };
+  return { positions, keys };
+}

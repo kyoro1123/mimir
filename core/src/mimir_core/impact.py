@@ -32,10 +32,9 @@ def _cond_vars(cond: str | None) -> set[str]:
     cond = re.sub(r"""(['"]).*?\1""", "", cond)
     out = set()
     for m in RE_IDENT.finditer(cond):
-        name = m.group(1)
-        if name.split(".")[0] in NOT_VARS:
-            continue
-        out.add(name.removeprefix("store."))
+        name = m.group(1).removeprefix("store.")
+        if name.split(".")[0] not in NOT_VARS:
+            out.add(name)
     return out
 
 
@@ -59,6 +58,8 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
             for v in _cond_vars(c):
                 if key not in readers[v]:
                     readers[v].append(key)
+
+    g.vars = dict(sorted(readers.items()))
 
     key_items = 0
     for node in g.nodes.values():

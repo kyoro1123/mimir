@@ -175,3 +175,42 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .toast.error { border-color: #d9534f; color: #ffb4b0; }
 
 .react-flow__minimap { background: var(--panel); }
+
+/* ---------- sheets (global / local flowchart) ---------- */
+.canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.canvas > .react-flow, .canvas > .empty { flex: 1; min-height: 0; }
+.canvas > .empty { display: flex; align-items: center; justify-content: center; }
+.sheets {
+  display: flex; align-items: center; gap: 2px; padding: 0 8px;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+.sheets button { border-radius: 0 0 6px 6px; border-top: none; padding: 5px 14px; }
+.sheets button.active { background: var(--bg); }
+.sheets label { margin-left: 12px; display: flex; align-items: center; gap: 4px; }
+.sheets select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; }
+
+/* ---------- sidebar: favorites, variables ---------- */
+.sidebar {
+  width: 260px; flex: none; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px;
+  background: var(--panel); border-right: 1px solid var(--line);
+}
+.sidebar h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.side-link {
+  display: block; width: 100%; text-align: left; background: none; border: none; padding: 4px 6px;
+  border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.side-link:hover { background: var(--panel-2); }
+.fav { display: flex; align-items: center; border-radius: 4px; }
+.fav.active .side-link { color: var(--accent); }
+.var-search, .var-input {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px;
+}
+.var-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.var-item { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.var-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.var-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.var-input { width: 90px; flex: none; font-family: ui-monospace, monospace; font-size: 12px; }
+.var-bool { width: 90px; flex: none; font-family: ui-monospace, monospace; font-size: 12px; padding: 2px 6px; }
+.drawer-tools { display: flex; gap: 2px; }
+.star.on { color: #f5b942; }
+.cond { display: block; font-size: 11px; color: var(--condition, #c9a23f); white-space: normal; word-break: break-word; }

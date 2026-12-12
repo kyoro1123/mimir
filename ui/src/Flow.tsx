@@ -9,13 +9,12 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import type { OutEdge, StoryNode } from "./api";
-import { NODE_H, NODE_W } from "./layout";
+import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { SceneFrame, type FrameNode } from "./SceneFrame";
 import { useStore } from "./store";
 
-const nodeTypes = { card: NodeCard, scene: SceneFrame };
-const FLOW_KINDS = new Set(["seq", "jump", "choice", "condition", "call", "dynamic", "screen", "learned"]);
+export const nodeTypes = { card: NodeCard, scene: SceneFrame };
 const NEAR_HOPS = 2;
 
 /** Hop distance from `start` over flow edges, both directions, up to `max`. */
@@ -48,7 +47,7 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   return dist;
 }
 
-function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
+export function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
   switch (kind) {
     case "choice":
       return { className: "e-choice" };
@@ -69,7 +68,7 @@ function edgeStyle(kind: OutEdge["kind"]): Partial<Edge> {
   }
 }
 
-function truncate(s: string, n: number) {
+export function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
@@ -178,6 +177,12 @@ export function Flow() {
   useEffect(() => {
     if (follow) lastCentered.current = null;
   }, [follow]);
+
+  // Back from the local sheet: show the node that was in focus there.
+  useEffect(() => {
+    const k = useStore.getState().selected;
+    if (k) centerOn(k);
+  }, []);
 
   // Explicit focus requests (drawer links, "locate" button).
   useEffect(() => {

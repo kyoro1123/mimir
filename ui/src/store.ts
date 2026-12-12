@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode } from "./api";
+import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
 type Build = { name: string | null; version: string | null; renpy: string | null };
@@ -14,6 +14,16 @@ type State = {
   groups: Group[];
   visited: Set<string>;
   snapshots: Set<string>;
+  /** Starred nodes, in the order they were added. */
+  favorites: string[];
+  /** Variable read by a condition -> nodes whose conditions read it. */
+  vars: Record<string, string[]>;
+  /** Last known in-game values; null: undefined in the game. */
+  varValues: Record<string, VarValue | null>;
+  /** Which sheet the canvas shows. */
+  view: "global" | "local";
+  /** Hops shown each way around the focus node in the local sheet. */
+  depth: number;
   status: Status;
   /** The live WebSocket to Mimir Core is open. */
   live: boolean;
@@ -34,6 +44,11 @@ type State = {
   setFollow: (on: boolean) => void;
   setLive: (open: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
+  toggleFavorite: (key: string) => void;
+  fetchVars: (names: string[]) => Promise<void>;
+  setVar: (name: string, value: string) => Promise<void>;
+  setView: (view: "global" | "local") => void;
+  setDepth: (depth: number) => void;
 };
 
 const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, main_menu: false, tainted: false };
@@ -51,6 +66,11 @@ export const useStore = create<State>((set, get) => ({
   groups: [],
   visited: new Set(),
   snapshots: new Set(),
+  favorites: [],
+  vars: {},
+  varValues: {},
+  view: "global",
+  depth: 3,
   status: emptyStatus,
   live: false,
   selected: null,
@@ -70,7 +90,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), selected: null });
+        visited: new Set(), snapshots: new Set(), favorites: [], vars: {}, varValues: {}, selected: null });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -85,6 +105,9 @@ export const useStore = create<State>((set, get) => ({
       groups,
       visited: new Set(g.visited),
       snapshots: new Set(g.snapshots),
+      favorites: g.favorites,
+      vars: g.vars,
+      varValues: {},
       status,
     });
   },
@@ -133,6 +156,9 @@ export const useStore = create<State>((set, get) => ({
           return { nodes: { ...s.nodes, [m.from]: updated } };
         });
         break;
+      case "var":
+        set((s) => ({ varValues: { ...s.varValues, [m.name]: m.value } }));
+        break;
       case "graph":
         void get().load();
         break;
@@ -148,6 +174,34 @@ export const useStore = create<State>((set, get) => ({
         break;
     }
   },
+
+  toggleFavorite: (key) => {
+    const favs = get().favorites;
+    const next = favs.includes(key) ? favs.filter((k) => k !== key) : [...favs, key];
+    set({ favorites: next });
+    api.setFavorites(next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
+  },
+
+  fetchVars: async (names) => {
+    if (!names.length || !get().status.connected) return;
+    const got = await api.vars(names);
+    set((s) => {
+      const varValues = { ...s.varValues };
+      for (const n of names) varValues[n] = got[n] ?? null;
+      return { varValues };
+    });
+  },
+
+  setVar: async (name, value) => {
+    try {
+      await api.setVar(name, value);
+    } catch (e) {
+      get().notify(`修改失败：${(e as Error).message}`, "error");
+    }
+  },
+
+  setView: (view) => set({ view }),
+  setDepth: (depth) => set({ depth }),
 
   select: (key) => set({ selected: key }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),

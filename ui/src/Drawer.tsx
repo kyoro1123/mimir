@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, mediaUrl, type Beat, type NodeDetail } from "./api";
 import { useStore } from "./store";
+import { useVarValues, VarRow } from "./Vars";
 
 const KIND_LABEL: Record<string, string> = {
   choice: "选项",
@@ -31,6 +32,7 @@ function ChoiceBeat({
       {beat.items.map((it, i) => (
         <div key={i} className="beat-choice-item">
           <span className="choice-text">{it.text ?? "（默认）"}</span>
+          {it.cond && <code className="cond">if {it.cond}</code>}
           {it.lines > 0 && <span className="muted"> · {it.lines} 句</span>}
           {it.effects.length > 0 && <code className="effects">{it.effects.join("; ")}</code>}
           {it.impacts?.map((p) => (
@@ -53,6 +55,9 @@ export function Drawer() {
   const select = useStore((s) => s.select);
   const focus = useStore((s) => s.focus);
   const jumpTo = useStore((s) => s.jumpTo);
+  const favorites = useStore((s) => s.favorites);
+  const toggleFavorite = useStore((s) => s.toggleFavorite);
+  const vars = useStore((s) => s.vars);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -66,6 +71,10 @@ export function Drawer() {
       alive = false;
     };
   }, [selected]);
+
+  // Variables this node's conditions test, for the editor below.
+  const nodeVars = selected ? Object.keys(vars).filter((v) => vars[v].includes(selected)) : [];
+  useVarValues(nodeVars);
 
   if (!selected) return null;
   const node = nodes[selected];
@@ -90,9 +99,18 @@ export function Drawer() {
             {selected === current ? " · 当前所在" : ""}
           </div>
         </div>
-        <button className="icon" onClick={() => select(null)} aria-label="关闭">
-          ✕
-        </button>
+        <div className="drawer-tools">
+          <button
+            className={`icon star ${favorites.includes(selected) ? "on" : ""}`}
+            onClick={() => toggleFavorite(selected)}
+            title={favorites.includes(selected) ? "取消收藏" : "收藏，在左侧快速访问"}
+          >
+            {favorites.includes(selected) ? "★" : "☆"}
+          </button>
+          <button className="icon" onClick={() => select(null)} aria-label="关闭">
+            ✕
+          </button>
+        </div>
       </header>
 
       <div className="drawer-scroll">
@@ -128,7 +146,10 @@ export function Drawer() {
                   }}
                 >
                   <span className={`kind kind-${e.kind}`}>{KIND_LABEL[e.kind] ?? e.kind}</span>
-                  <span className="out-text">{e.text ?? ""}</span>
+                  <span className="out-text">
+                    {e.text ?? ""}
+                    {e.cond && e.cond !== e.text && <code className="cond">if {e.cond}</code>}
+                  </span>
                   <span className="out-target">→ {nodes[e.to].title}</span>
                 </button>
               ) : (
@@ -152,6 +173,18 @@ export function Drawer() {
                   focus(k);
                 }}
               />
+            ))}
+          </section>
+        )}
+
+        {nodeVars.length > 0 && (
+          <section>
+            <h4>条件里的变量</h4>
+            <p className="muted small">
+              {connected ? "改了之后，之后再判断的条件按新值走。回车确认。" : "启动游戏后可以查看和修改。"}
+            </p>
+            {nodeVars.map((v) => (
+              <VarRow key={v} name={v} />
             ))}
           </section>
         )}

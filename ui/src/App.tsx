@@ -3,6 +3,8 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { api, connectLive } from "./api";
 import { Drawer } from "./Drawer";
 import { Flow } from "./Flow";
+import { LocalFlow } from "./LocalFlow";
+import { Sidebar } from "./Sidebar";
 import { AddGame, GameMenu } from "./Games";
 import { useStore } from "./store";
 
@@ -87,6 +89,37 @@ function TopBar() {
   );
 }
 
+/** Excel-like sheet tabs under the canvas. */
+function Sheets() {
+  const view = useStore((s) => s.view);
+  const setView = useStore((s) => s.setView);
+  const depth = useStore((s) => s.depth);
+  const setDepth = useStore((s) => s.setDepth);
+  return (
+    <nav className="sheets">
+      <button className={view === "global" ? "active" : ""} onClick={() => setView("global")}>
+        全局流程图
+      </button>
+      <button className={view === "local" ? "active" : ""} onClick={() => setView("local")}>
+        局部流程图
+      </button>
+      {view === "local" && (
+        <label className="muted small">
+          前后各
+          <select value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
+            {[1, 2, 3, 4].map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+          层
+        </label>
+      )}
+    </nav>
+  );
+}
+
 function Toast() {
   const toast = useStore((s) => s.toast);
   if (!toast) return null;
@@ -101,6 +134,7 @@ export function App() {
   const positions = useStore((s) => s.positions);
   const status = useStore((s) => s.status);
   const loadLibrary = useStore((s) => s.loadLibrary);
+  const view = useStore((s) => s.view);
 
   useEffect(() => {
     void load();
@@ -113,8 +147,12 @@ export function App() {
       <TopBar />
       <main className="main">
         <ReactFlowProvider>
+          {positions && <Sidebar />}
           {positions ? (
-            <Flow />
+            <div className="canvas">
+              {view === "global" ? <Flow /> : <LocalFlow />}
+              <Sheets />
+            </div>
           ) : (
             <div className="empty">
               {loading ? (

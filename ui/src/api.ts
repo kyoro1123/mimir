@@ -40,6 +40,9 @@ export type Impact = { key: string; title: string; var: string };
 
 export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
 
+/** A store variable as the game holds it now. */
+export type VarValue = { repr: string; type: string };
+
 export type GameRef = { root: string; name: string };
 export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
 export type LibraryResponse = { current: string | null; games: GameEntry[]; uninstalled?: string[] };
@@ -62,8 +65,11 @@ export type GraphResponse =
       nodes: StoryNode[];
       groups: SceneGroup[];
       roots: string[];
+      /** Variable read by a condition -> nodes whose conditions read it. */
+      vars: Record<string, string[]>;
       visited: string[];
       snapshots: string[];
+      favorites: string[];
     } & Status);
 
 export type LiveMsg =
@@ -72,6 +78,7 @@ export type LiveMsg =
   | { type: "visited"; keys: string[] }
   | { type: "edge"; from: string; to: string }
   | { type: "snapshot"; key: string }
+  | { type: "var"; name: string; value: VarValue | null }
   | { type: "graph" }
   | { type: "game" }
   | { type: "toast"; level: "error" | "info"; text: string };
@@ -109,6 +116,15 @@ export const api = {
   removeGame: (root: string) =>
     fetch(`/api/games?root=${encodeURIComponent(root)}`, { method: "DELETE" }).then((r) => json<LibraryResponse>(r)),
   pickFolder: () => post<{ path: string | null }>("/api/pick-folder", {}),
+  setFavorites: (keys: string[]) =>
+    fetch("/api/favorites", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keys }),
+    }).then((r) => json<{ ok: boolean }>(r)),
+  vars: (names: string[]) =>
+    fetch(`/api/vars?${new URLSearchParams(names.map((n) => ["n", n]))}`).then((r) => json<Record<string, VarValue>>(r)),
+  setVar: (name: string, value: string) => post<{ ok: boolean }>("/api/vars", { name, value }),
   launch: () => post<{ ok: boolean; exe: string }>("/api/launch", {}),
 };
 

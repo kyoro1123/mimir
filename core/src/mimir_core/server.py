@@ -16,10 +16,10 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -148,6 +148,9 @@ class GameSession:
         if kind == "error":
             await self.broadcast({"type": "toast", "level": "error", "text": evt.get("error")})
             return
+        if kind == "var":
+            await self.broadcast({"type": "var", "name": evt["name"], "value": evt.get("value")})
+            return
         if kind != "pos" or g is None:
             return
 
@@ -206,6 +209,19 @@ class GameSession:
         await self.broadcast(self.status_msg())
         return "snapshot" if use_snapshot else "direct"
 
+    async def get_vars(self, names: list[str]) -> dict[str, Any]:
+        """Current values of store variables, {name: {repr, type}}; undefined ones are left out."""
+        if not self.connected or not names:
+            return {}
+        async with self.agent_client(timeout=10) as c:
+            r = await c.get("/vars", params={"n": names})
+            return r.json() if r.status_code == 200 else {}
+
+    async def set_var(self, name: str, value: str) -> None:
+        await self.agent_post("/setvar", {"name": name, "value": value})
+        self.tainted = True  # no longer the state a normal playthrough reaches
+        await self.broadcast(self.status_msg())
+
     async def undo(self) -> None:
         await self.agent_post("/undo", {})
         self.last_jump = time.time()
@@ -238,6 +254,15 @@ class JumpBody(BaseModel):
 
 class GameBody(BaseModel):
     root: str
+
+
+class VarBody(BaseModel):
+    name: str
+    value: str  # a Python literal: 5, True, 'kim'
+
+
+class FavoritesBody(BaseModel):
+    keys: list[str]
 
 
 def pick_folder() -> str | None:
@@ -374,8 +399,10 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             "nodes": [n.to_json() for n in g.nodes.values()],
             "groups": g.groups,
             "roots": g.roots,
+            "vars": g.vars,
             "visited": sorted(s.visited),
             "snapshots": s.project.meta["snapshots"],
+            "favorites": s.project.meta["favorites"],
             **status_msg(),
         }
 
@@ -392,6 +419,20 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
     @app.post("/api/jump")
     async def jump(body: JumpBody) -> dict[str, Any]:
         return {"ok": True, "via": await session().jump(body.key, body.mode)}
+
+    @app.put("/api/favorites")
+    async def set_favorites(body: FavoritesBody) -> dict[str, Any]:
+        session().project.set_favorites(body.keys)
+        return {"ok": True}
+
+    @app.get("/api/vars")
+    async def get_vars(n: Annotated[list[str] | None, Query()] = None) -> dict[str, Any]:
+        return await session().get_vars(n or [])
+
+    @app.post("/api/vars")
+    async def set_var(body: VarBody) -> dict[str, Any]:
+        await session().set_var(body.name, body.value)
+        return {"ok": True}
 
     @app.post("/api/undo")
     async def undo() -> dict[str, Any]:

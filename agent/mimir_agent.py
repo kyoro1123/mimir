@@ -13,6 +13,7 @@
 
 from __future__ import print_function
 
+import ast
 import gzip
 import io
 import json
@@ -420,6 +421,24 @@ def _save(slot):
     R.save(slot)
 
 
+def _var_owner(name):
+    """`kim.love` -> (store.kim, "love"): the object holding the variable."""
+    parts = name.split(".")
+    owner = renpy.store
+    for p in parts[:-1]:
+        owner = getattr(owner, p)
+    return owner, parts[-1]
+
+
+def var_info(name):
+    try:
+        owner, attr = _var_owner(name)
+        v = getattr(owner, attr)
+    except Exception:
+        return None  # undefined
+    return {"repr": repr(v)[:300], "type": type(v).__name__}
+
+
 def _run_command(cmd):
     op = cmd.get("op")
     level = R.context_nesting_level()
@@ -437,6 +456,17 @@ def _run_command(cmd):
         publish({"evt": "loading", "slot": slot})
         R.load(slot)  # does not return on success
         raise Exception("load refused (save token check?)")
+
+    if op == "setvar":
+        owner, attr = _var_owner(cmd["name"])
+        try:
+            value = ast.literal_eval(cmd["value"])
+        except Exception:
+            raise Exception("not a Python literal (e.g. 5, True, 'kim'): %s" % cmd["value"])
+        setattr(owner, attr, value)
+        R.restart_interaction()  # redraw screens showing the variable
+        publish({"evt": "var", "name": cmd["name"], "value": var_info(cmd["name"])})
+        return
 
     if op == "jump":
         target = name_of(cmd["target"])
@@ -560,6 +590,9 @@ class Handler(BaseHTTPRequestHandler):
                 })
             if url.path == "/export":
                 return self._send(200, export_gz(), "application/json", {"Content-Encoding": "gzip"})
+            if url.path == "/vars":
+                info = dict((n, var_info(n)) for n in q.get("n", []))
+                return self._send(200, dict((n, v) for n, v in info.items() if v is not None))
             if url.path == "/seen":
                 export_gz()  # registers all ids
                 return self._send(200, seen_ids())
@@ -584,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(401, {"error": "bad token"})
         op = urlparse(self.path).path.strip("/")
-        if op not in ("jump", "save", "load", "undo"):
+        if op not in ("jump", "save", "load", "undo", "setvar"):
             return self._send(404, {"error": "not found"})
         try:
             body = self._body()

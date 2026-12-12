@@ -209,3 +209,25 @@ def test_called_screen_buttons_are_branches():
     simplify(g)
     assert {(e["to"], e["kind"]) for e in g.nodes["start"].out} == {("shop", "screen"), ("park", "screen")}
     assert g.nodes["shop"].root is None and g.nodes["park"].root is None
+
+
+def test_condition_variables_are_indexed_by_node():
+    from mimir_core.project import build_story
+
+    stmts = {
+        "start": label("s0"),
+        "s0": say("m"),
+        "m": menu([("Kiss", "jk"), ("Leave", "jl")]),
+        "jk": jump("kiss"),
+        "jl": jump("leave"),
+        "kiss": label("if"),
+        "if": iff([("kim.love >= 5 and not store.broke", "yes"), ("True", "no")]),
+        "yes": say("r1", "yes"),
+        "no": say("r1", "no"),
+        "r1": ret(),
+        "leave": label("s2"),
+        "s2": say("r2"),
+        "r2": ret(),
+    }
+    g = build_story(export(stmts, ["start", "kiss", "leave"]))
+    assert g.vars == {"broke": ["kiss"], "kim.love": ["kiss"]}

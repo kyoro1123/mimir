@@ -102,6 +102,8 @@ class StoryGraph:
     roots: list[str]
     stats: dict[str, Any]
     groups: list[dict[str, Any]] = field(default_factory=list)
+    # Variable read by a condition -> keys of the nodes whose conditions read it.
+    vars: dict[str, list[str]] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return {
