@@ -698,6 +698,9 @@ def _run_command(cmd):
         except Exception:
             raise Exception("not a Python literal (e.g. 5, True, 'kim'): %s" % cmd["value"])
         var_set(cmd["name"], value)
+        # A save holds the state from the start of the current statement:
+        # without this, saving (or Mimir's snapshot) right now would drop the change.
+        R.retain_after_load()
         R.restart_interaction()  # redraw screens showing the variable
         publish({"evt": "var", "name": cmd["name"], "value": var_info(cmd["name"])})
         return

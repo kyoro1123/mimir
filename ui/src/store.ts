@@ -23,7 +23,11 @@ type State = {
   pins: string[];
   /** Is each condition true right now? null: cannot tell (not pure, or an error). */
   evals: Record<string, boolean | null>;
-  /** Last known in-game values by path; null: undefined in the game. */
+  /**
+   * Last known in-game values by path; null: undefined in the game. The one
+   * place every view of a variable reads from (pins, list, search, children),
+   * so an edit or a change in the game shows the same everywhere.
+   */
   varValues: Record<string, VarValue | null>;
   /** Bumped when variables may have changed (the story moved, one was set): shown values refetch. */
   varTick: number;
@@ -61,6 +65,8 @@ type State = {
   setUnlock: (on: boolean) => void;
   fetchEvals: (exprs: string[]) => Promise<void>;
   fetchVars: (paths: string[]) => Promise<void>;
+  /** Values read elsewhere (the full list, a search, a row's children) go into the same cache. */
+  mergeVars: (values: Record<string, VarValue | null>) => void;
   setVar: (path: string, value: string) => Promise<void>;
   setPanel: (panel: Panel | null) => void;
   /** Browse to a node: select it and center the canvas on it. */
@@ -232,6 +238,8 @@ export const useStore = create<State>((set, get) => ({
       return { varValues };
     });
   },
+
+  mergeVars: (values) => set((s) => ({ varValues: { ...s.varValues, ...values } })),
 
   setVar: async (path, value) => {
     try {

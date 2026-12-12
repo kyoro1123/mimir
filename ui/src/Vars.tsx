@@ -61,6 +61,10 @@ function VarRow({
   value: VarValue | null | undefined;
   level?: number;
 }) {
+  // The shared cache wins: it holds the newest value, whoever read or changed it.
+  const known = useStore((s) => (path ? s.varValues[path] : undefined));
+  if (known !== undefined) value = known;
+  const mergeVars = useStore((s) => s.mergeVars);
   const pinned = useStore((s) => (path ? s.pins.includes(path) : false));
   const inside = useStore((s) => (path ? s.pins.filter((p) => isInside(p, path)).length : 0));
   const togglePin = useStore((s) => s.togglePin);
@@ -77,13 +81,17 @@ function VarRow({
     if (!open || !path || !connected) return;
     let alive = true;
     api.varChildren(path).then(
-      (k) => alive && setKids(k),
+      (k) => {
+        if (!alive) return;
+        setKids(k);
+        mergeVars(Object.fromEntries(k.flatMap((c) => (c.path ? [[c.path, c]] : []))));
+      },
       () => alive && setKids([]),
     );
     return () => {
       alive = false;
     };
-  }, [open, path, connected, varTick]);
+  }, [open, path, connected, varTick, mergeVars]);
 
   const s = value ? show(value) : null;
   const editable = connected && path !== null && !!s?.editable;
@@ -213,22 +221,35 @@ export function VarsPanel() {
   const varTick = useStore((s) => s.varTick);
   const connected = useStore((s) => s.status.connected);
   const fetchVars = useStore((s) => s.fetchVars);
+  const mergeVars = useStore((s) => s.mergeVars);
   const notify = useStore((s) => s.notify);
   const [all, setAll] = useState<Row[]>([]);
   const [filter, setFilter] = useState("");
   const [found, setFound] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Pinned values and search results follow the story, like the list below.
+  const foundKey = found?.map((r) => r.path).join("\n") ?? "";
   useEffect(() => {
-    void fetchVars(pins);
-  }, [pins, varTick, connected, fetchVars]);
+    void fetchVars([...pins, ...(foundKey ? foundKey.split("\n") : [])]);
+  }, [pins, foundKey, varTick, connected, fetchVars]);
 
   // The whole list follows the story too, a moment after it settles.
   useEffect(() => {
     if (!connected) return setAll([]);
-    const t = window.setTimeout(() => api.varList().then((l) => setAll(asRows(l)), () => setAll([])), 400);
+    const t = window.setTimeout(
+      () =>
+        api.varList().then(
+          (l) => {
+            setAll(asRows(l));
+            mergeVars(Object.fromEntries(l.map((v) => [v.path, v])));
+          },
+          () => setAll([]),
+        ),
+      400,
+    );
     return () => window.clearTimeout(t);
-  }, [connected, varTick]);
+  }, [connected, varTick, mergeVars]);
 
   const q = filter.trim().toLowerCase();
   const shown = q ? all.filter((r) => r.path.toLowerCase().includes(q)) : all;
