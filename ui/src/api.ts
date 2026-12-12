@@ -40,8 +40,10 @@ export type Impact = { key: string; title: string; var: string };
 
 export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
 
-/** A store variable as the game holds it now. */
-export type VarValue = { repr: string; type: string };
+/** A variable as the game holds it now; `size`: how many children it can expand into. */
+export type VarValue = { repr: string; type: string; size: number };
+/** One level down a variable: a list item, dict entry or attribute. `path` is null when it cannot be addressed (set elements). */
+export type VarChild = VarValue & { label: string; path: string | null };
 
 export type GameRef = { root: string; name: string };
 export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
@@ -65,11 +67,10 @@ export type GraphResponse =
       nodes: StoryNode[];
       groups: SceneGroup[];
       roots: string[];
-      /** Variable read by a condition -> nodes whose conditions read it. */
-      vars: Record<string, string[]>;
       visited: string[];
       snapshots: string[];
       favorites: string[];
+      watch: string[];
     } & Status);
 
 export type LiveMsg =
@@ -116,14 +117,17 @@ export const api = {
   removeGame: (root: string) =>
     fetch(`/api/games?root=${encodeURIComponent(root)}`, { method: "DELETE" }).then((r) => json<LibraryResponse>(r)),
   pickFolder: () => post<{ path: string | null }>("/api/pick-folder", {}),
-  setFavorites: (keys: string[]) =>
-    fetch("/api/favorites", {
+  setList: (name: "favorites" | "watch", items: string[]) =>
+    fetch(`/api/lists/${name}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keys }),
+      body: JSON.stringify({ items }),
     }).then((r) => json<{ ok: boolean }>(r)),
   vars: (names: string[]) =>
     fetch(`/api/vars?${new URLSearchParams(names.map((n) => ["n", n]))}`).then((r) => json<Record<string, VarValue>>(r)),
+  varNames: () => fetch("/api/vars/names").then((r) => json<string[]>(r)),
+  varChildren: (path: string) =>
+    fetch(`/api/vars/children?p=${encodeURIComponent(path)}`).then((r) => json<VarChild[]>(r)),
   setVar: (name: string, value: string) => post<{ ok: boolean }>("/api/vars", { name, value }),
   launch: () => post<{ ok: boolean; exe: string }>("/api/launch", {}),
 };

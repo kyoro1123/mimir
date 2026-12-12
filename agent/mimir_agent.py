@@ -15,6 +15,7 @@ from __future__ import print_function
 
 import ast
 import gzip
+import inspect
 import io
 import json
 import os
@@ -421,22 +422,103 @@ def _save(slot):
     R.save(slot)
 
 
-def _var_owner(name):
-    """`kim.love` -> (store.kim, "love"): the object holding the variable."""
-    parts = name.split(".")
+# Variables, addressed by Python access paths from the store: `kim.love`,
+# `inventory[2]`, `flags['met']`. Paths are walked step by step, never eval'd.
+
+_PATH_STEP = re.compile(r"\s*(?:\.?\s*([A-Za-z_]\w*)|\[([^\]]+)\])")
+
+
+def _steps(path):
+    steps, pos = [], 0
+    while pos < len(path):
+        m = _PATH_STEP.match(path, pos)
+        if not m or m.end() == pos:
+            raise Exception("bad variable path: %s" % path)
+        steps.append(("attr", m.group(1)) if m.group(1) else ("item", ast.literal_eval(m.group(2))))
+        pos = m.end()
+    return steps
+
+
+def _step(obj, step):
+    kind, key = step
+    return getattr(obj, key) if kind == "attr" else obj[key]
+
+
+def _resolve(path):
+    """The object holding the variable, and the last step to it."""
+    steps = _steps(path)
     owner = renpy.store
-    for p in parts[:-1]:
-        owner = getattr(owner, p)
-    return owner, parts[-1]
+    for st in steps[:-1]:
+        owner = _step(owner, st)
+    return owner, steps[-1]
 
 
-def var_info(name):
+def var_get(path):
+    owner, last = _resolve(path)
+    return _step(owner, last)
+
+
+def var_set(path, value):
+    owner, (kind, key) = _resolve(path)
+    if kind == "attr":
+        setattr(owner, key, value)
+    else:
+        owner[key] = value
+
+
+def _children(v):
+    """[(label, path suffix or None when not addressable, value)] one level down."""
+    if isinstance(v, dict):
+        return [(repr(k), "[%r]" % (k,), x) for k, x in v.items()]
+    if isinstance(v, (list, tuple)):
+        return [("[%d]" % i, "[%d]" % i, x) for i, x in enumerate(v)]
+    if isinstance(v, (set, frozenset)):
+        return [("-", None, x) for x in v]
+    if inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v):
+        return []
+    d = getattr(v, "__dict__", None)
+    if isinstance(d, dict):
+        return [(k, "." + k, x) for k, x in sorted(d.items()) if not k.startswith("_")]
+    return []
+
+
+def _info(v):
     try:
-        owner, attr = _var_owner(name)
-        v = getattr(owner, attr)
+        r = repr(v)
+    except Exception:
+        r = "<%s>" % type(v).__name__
+    return {"repr": r if len(r) <= 200 else r[:199] + "...", "type": type(v).__name__, "size": len(_children(v))}
+
+
+def var_info(path):
+    try:
+        return _info(var_get(path))
     except Exception:
         return None  # undefined
-    return {"repr": repr(v)[:300], "type": type(v).__name__}
+
+
+def var_children(path):
+    return [
+        dict(_info(x), label=label, path=(path + suffix) if suffix else None)
+        for label, suffix, x in _children(var_get(path))[:500]
+    ]
+
+
+def saved_var_names():
+    """What saves hold: store variables changed since the game started (as
+    Ren'Py's own Variable Viewer lists them), plus persistent data."""
+    names = set()
+    for sn, d in renpy.python.store_dicts.items():
+        if sn.startswith("store._"):
+            continue
+        prefix = "" if sn == "store" else sn[len("store."):] + "."
+        for vn in d.ever_been_changed:
+            if not vn.startswith("_") and vn in d:
+                names.add(prefix + vn)
+    for k in vars(renpy.game.persistent):
+        if not k.startswith("_"):
+            names.add("persistent." + k)
+    return sorted(names)
 
 
 def _run_command(cmd):
@@ -458,12 +540,11 @@ def _run_command(cmd):
         raise Exception("load refused (save token check?)")
 
     if op == "setvar":
-        owner, attr = _var_owner(cmd["name"])
         try:
             value = ast.literal_eval(cmd["value"])
         except Exception:
             raise Exception("not a Python literal (e.g. 5, True, 'kim'): %s" % cmd["value"])
-        setattr(owner, attr, value)
+        var_set(cmd["name"], value)
         R.restart_interaction()  # redraw screens showing the variable
         publish({"evt": "var", "name": cmd["name"], "value": var_info(cmd["name"])})
         return
@@ -593,6 +674,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/vars":
                 info = dict((n, var_info(n)) for n in q.get("n", []))
                 return self._send(200, dict((n, v) for n, v in info.items() if v is not None))
+            if url.path == "/vars/names":
+                return self._send(200, saved_var_names())
+            if url.path == "/vars/children":
+                return self._send(200, var_children(q["p"][0]))
             if url.path == "/seen":
                 export_gz()  # registers all ids
                 return self._send(200, seen_ids())

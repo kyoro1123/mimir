@@ -59,8 +59,6 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
                 if key not in readers[v]:
                     readers[v].append(key)
 
-    g.vars = dict(sorted(readers.items()))
-
     key_items = 0
     for node in g.nodes.values():
         choices = 0

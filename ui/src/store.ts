@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { api, type GameEntry, type GraphResponse, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
+export type Panel = "favorites" | "watch";
+
 type Build = { name: string | null; version: string | null; renpy: string | null };
 
 type State = {
@@ -16,14 +18,21 @@ type State = {
   snapshots: Set<string>;
   /** Starred nodes, in the order they were added. */
   favorites: string[];
-  /** Variable read by a condition -> nodes whose conditions read it. */
-  vars: Record<string, string[]>;
-  /** Last known in-game values; null: undefined in the game. */
+  /** Variable paths the player watches. */
+  watch: string[];
+  /** Last known in-game values by path; null: undefined in the game. */
   varValues: Record<string, VarValue | null>;
-  /** Which sheet the canvas shows. */
+  /** Bumped when variables may have changed (the story moved, one was set): watchers refetch. */
+  varTick: number;
+  /** Left panel, or null when collapsed. */
+  panel: Panel | null;
+  /** What the canvas shows. */
   view: "global" | "local";
-  /** Hops shown each way around the focus node in the local sheet. */
+  /** Hops shown each way around the focus node in the local view. */
   depth: number;
+  /** Nodes the player has browsed, like a browser's history. */
+  history: string[];
+  hIndex: number;
   status: Status;
   /** The live WebSocket to Mimir Core is open. */
   live: boolean;
@@ -45,8 +54,14 @@ type State = {
   setLive: (open: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
   toggleFavorite: (key: string) => void;
-  fetchVars: (names: string[]) => Promise<void>;
-  setVar: (name: string, value: string) => Promise<void>;
+  toggleWatch: (path: string) => void;
+  fetchVars: (paths: string[]) => Promise<void>;
+  setVar: (path: string, value: string) => Promise<void>;
+  setPanel: (panel: Panel | null) => void;
+  /** Browse to a node: select it and center the canvas on it. */
+  open: (key: string) => void;
+  /** Back (-1) or forward (+1) in the browsing history. */
+  go: (delta: number) => void;
   setView: (view: "global" | "local") => void;
   setDepth: (depth: number) => void;
 };
@@ -67,9 +82,13 @@ export const useStore = create<State>((set, get) => ({
   visited: new Set(),
   snapshots: new Set(),
   favorites: [],
-  vars: {},
+  watch: [],
   varValues: {},
+  varTick: 0,
+  panel: (localStorage.getItem("mimir.panel") as Panel | null) || null,
   view: "global",
+  history: [],
+  hIndex: -1,
   depth: 3,
   status: emptyStatus,
   live: false,
@@ -90,7 +109,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], vars: {}, varValues: {}, selected: null });
+        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], varValues: {}, selected: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -106,7 +125,7 @@ export const useStore = create<State>((set, get) => ({
       visited: new Set(g.visited),
       snapshots: new Set(g.snapshots),
       favorites: g.favorites,
-      vars: g.vars,
+      watch: g.watch,
       varValues: {},
       status,
     });
@@ -136,7 +155,7 @@ export const useStore = create<State>((set, get) => ({
         break;
       }
       case "pos":
-        set((s) => ({ status: { ...s.status, current: m.key } }));
+        set((s) => ({ status: { ...s.status, current: m.key }, varTick: s.varTick + 1 }));
         break;
       case "visited":
         set((s) => {
@@ -157,7 +176,7 @@ export const useStore = create<State>((set, get) => ({
         });
         break;
       case "var":
-        set((s) => ({ varValues: { ...s.varValues, [m.name]: m.value } }));
+        set((s) => ({ varValues: { ...s.varValues, [m.name]: m.value }, varTick: s.varTick + 1 }));
         break;
       case "graph":
         void get().load();
@@ -165,7 +184,7 @@ export const useStore = create<State>((set, get) => ({
       case "game":
         // Another game was opened (or the open one removed): drop the old graph,
         // so the canvas remounts and fits the new one.
-        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, follow: true });
+        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, follow: true, history: [], hIndex: -1 });
         void get().load();
         void get().loadLibrary();
         break;
@@ -179,31 +198,61 @@ export const useStore = create<State>((set, get) => ({
     const favs = get().favorites;
     const next = favs.includes(key) ? favs.filter((k) => k !== key) : [...favs, key];
     set({ favorites: next });
-    api.setFavorites(next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
+    api.setList("favorites", next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
   },
 
-  fetchVars: async (names) => {
-    if (!names.length || !get().status.connected) return;
-    const got = await api.vars(names);
+  toggleWatch: (path) => {
+    const watch = get().watch;
+    const next = watch.includes(path) ? watch.filter((p) => p !== path) : [...watch, path];
+    set({ watch: next });
+    api.setList("watch", next).catch((e) => get().notify(`监视列表保存失败：${(e as Error).message}`, "error"));
+  },
+
+  fetchVars: async (paths) => {
+    if (!paths.length || !get().status.connected) return;
+    const got = await api.vars(paths).catch(() => ({}) as Record<string, VarValue>);
     set((s) => {
       const varValues = { ...s.varValues };
-      for (const n of names) varValues[n] = got[n] ?? null;
+      for (const p of paths) varValues[p] = got[p] ?? null;
       return { varValues };
     });
   },
 
-  setVar: async (name, value) => {
+  setVar: async (path, value) => {
     try {
-      await api.setVar(name, value);
+      await api.setVar(path, value);
     } catch (e) {
       get().notify(`修改失败：${(e as Error).message}`, "error");
     }
   },
 
+  setPanel: (panel) => {
+    localStorage.setItem("mimir.panel", panel ?? "");
+    set({ panel });
+  },
+
+  open: (key) => {
+    get().select(key);
+    get().focus(key);
+  },
+
+  go: (delta) => {
+    const { history, hIndex, nodes } = get();
+    const key = history[hIndex + delta];
+    if (!key || !nodes[key]) return;
+    set({ hIndex: hIndex + delta, selected: key });
+    get().focus(key);
+  },
+
   setView: (view) => set({ view }),
   setDepth: (depth) => set({ depth }),
 
-  select: (key) => set({ selected: key }),
+  select: (key) =>
+    set((s) => {
+      if (!key || key === s.history[s.hIndex]) return { selected: key };
+      const history = [...s.history.slice(0, s.hIndex + 1), key].slice(-200);
+      return { selected: key, history, hIndex: history.length - 1 };
+    }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
   setLive: (open) => {

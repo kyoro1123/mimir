@@ -2,7 +2,7 @@
 
 Layout (per game):
     %LOCALAPPDATA%/Mimir/games/<game_id>/
-        meta.json          fingerprint, snapshots taken, learned edges, favorites
+        meta.json          fingerprint, snapshots, learned edges, favorites, watched variables
         export.json.gz     raw agent export (single source of truth)
         thumbs/            thumbnail cache
 """
@@ -70,6 +70,7 @@ class Project:
         meta.setdefault("snapshots", [])
         meta.setdefault("learned", [])  # [[from_key, to_key], ...]
         meta.setdefault("favorites", [])  # node keys, in the order the player added them
+        meta.setdefault("watch", [])  # variable paths the player watches
         return meta
 
     def save_meta(self) -> None:
@@ -187,8 +188,9 @@ class Project:
             self.save_meta()
         return True
 
-    def set_favorites(self, keys: list[str]) -> None:
-        self.meta["favorites"] = keys
+    def set_list(self, name: str, items: list[str]) -> None:
+        """Replace one of the player's lists (favorites, watch)."""
+        self.meta[name] = items
         self.save_meta()
 
     # ------------------------------------------------------------ snapshots
