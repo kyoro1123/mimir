@@ -45,6 +45,9 @@ type State = {
   /** A highlighted connection: picked on the canvas or among the selected node's destinations. */
   edge: Link | null;
   follow: boolean;
+  /** How much of the canvas the floating panels cover on each side, in pixels. */
+  insets: { left: number; right: number };
+  setInsets: (insets: { left: number; right: number }) => void;
   /** Bumped to ask the canvas to center on `focusKey`. */
   focusTick: number;
   focusKey: string | null;
@@ -105,6 +108,7 @@ export const useStore = create<State>((set, get) => ({
   status: emptyStatus,
   selected: null,
   edge: null,
+  insets: { left: 0, right: 0 },
   follow: true,
   focusTick: 0,
   focusKey: null,
@@ -277,6 +281,7 @@ export const useStore = create<State>((set, get) => ({
       return { selected: key, edge: null, history, hIndex: history.length - 1 };
     }),
   selectEdge: (edge) => set({ edge }),
+  setInsets: (insets) => set({ insets }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
   notify: (text, level = "info") => {

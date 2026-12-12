@@ -63,7 +63,7 @@ function Way({ e, state }: { e: OutEdge; state: State }) {
   return (
     <div className="way">
       {picks.length > 0 && (
-        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `「${s.text}」界面` : `「${s.text}」`)).join(" → ")}</span>
+        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `${s.text} 界面` : s.text)).join(" → ")}</span>
       )}
       {e.kind === "learned" && <span className="muted">玩到过</span>}
       {unlockable && (
@@ -130,7 +130,7 @@ function Choices({ beat }: { beat: MenuBeat }) {
     <div className="dest">
       {beat.items.map((it, i) => (
         <div key={i} className="choice-row">
-          <span className="choice-text">「{it.text ?? "默认"}」</span>
+          <span className="choice-text">{it.text ?? "默认"}</span>
           {it.lines > 0 && <span className="muted"> {it.lines} 句</span>}
           {it.impacts?.map((p) => (
             <button key={p.key} className="impact" onClick={() => open(p.key)} title={p.var}>
@@ -250,7 +250,7 @@ export function Drawer() {
   const starred = favorites.includes(selected);
 
   return (
-    <aside className="drawer">
+    <aside className="drawer glass">
       <header className="drawer-head">
         <div>
           <div className="drawer-title">{node.title}</div>

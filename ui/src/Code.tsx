@@ -3,6 +3,7 @@
 // variables panel, where it is changed.
 
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "./store";
 
 // Strings, numbers, dotted names, then any other single character.
@@ -42,12 +43,15 @@ function VarToken({ text }: { text: string }) {
       }}
     >
       {text}
-      {at && (
-        <span className="var-tip" style={at}>
-          <code>{tip}</code>
-          {value?.saved === false && <span className="muted">临时，读档后重置</span>}
-        </span>
-      )}
+      {at &&
+        // On the page itself: a glass panel would be its frame of reference and misplace it.
+        createPortal(
+          <span className="var-tip" style={at}>
+            <code>{tip}</code>
+            {value?.saved === false && <span className="muted">临时，读档后重置</span>}
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }

@@ -70,6 +70,12 @@ export function useHighlight(nodes: Record<string, StoryNode>, selected: string 
 /** Scene groups take turns through these hues, like the branches of a mind map. */
 const HUES = [220, 160, 280, 30, 190, 340, 100, 250];
 
+/** Each node's scene group hue. */
+export function useHues(): Map<string, number> {
+  const groups = useStore((s) => s.groups);
+  return useMemo(() => new Map(groups.flatMap((g, i) => g.keys.map((k) => [k, HUES[i % HUES.length]] as const))), [groups]);
+}
+
 export function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
@@ -90,9 +96,11 @@ export function Flow() {
   const rf = useReactFlow();
 
   const edge = useStore((s) => s.edge);
+  const insets = useStore((s) => s.insets);
   const selectEdge = useStore((s) => s.selectEdge);
   const dist = useMemo(() => hops(nodes, current, NEAR_HOPS + 1), [nodes, current]);
   const lit = useHighlight(nodes, selected, edge);
+  const hues = useHues();
 
   const rfNodes: (CardNode | FrameNode)[] = useMemo(() => {
     if (!positions) return [];
@@ -130,10 +138,11 @@ export function Flow() {
         current: n.key === current,
         visited: visited.has(n.key),
         dim: isDim(n.key),
+        hue: hues.get(n.key) ?? null,
       },
     }));
     return [...frames, ...cards];
-  }, [nodes, positions, groups, visited, current, selected, dist, lit]);
+  }, [nodes, positions, groups, visited, current, selected, dist, lit, hues]);
 
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
@@ -157,7 +166,6 @@ export function Flow() {
           animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
           markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
           style: far ? { opacity: lit ? 0.06 : 0.15 } : undefined,
-          zIndex: on ? 10 : 0,
         });
       });
     }
@@ -170,9 +178,11 @@ export function Flow() {
       const p = positions?.[key];
       if (!p) return;
       const zoom = Math.max(rf.getZoom(), 0.6);
-      void rf.setCenter(p.x + NODE_W / 2, p.y + NODE_H / 2, { zoom, duration: 400 });
+      // The middle of what the floating panels leave visible.
+      const shift = (insets.right - insets.left) / (2 * zoom);
+      void rf.setCenter(p.x + NODE_W / 2 + shift, p.y + NODE_H / 2, { zoom, duration: 400 });
     },
-    [positions, rf],
+    [positions, rf, insets],
   );
 
   // Follow the game: center whenever the current node changes.
@@ -189,8 +199,8 @@ export function Flow() {
     if (follow) lastCentered.current = null;
   }, [follow]);
 
-  // Keep the node in focus in the middle whenever the canvas changes size
-  // (mounting, a panel or the details opening or closing).
+  // Keep the node in focus in the middle whenever the clear part of the canvas
+  // changes (mounting, a resize, a panel or the details opening or closing).
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
   useEffect(() => {
@@ -199,9 +209,12 @@ export function Flow() {
   }, [width, height, centerOn]);
 
   // Explicit focus requests (drawer links, "locate" button).
+  // Only on a new request: a panel opening must not pull the view back to an old one.
+  const centerRef = useRef(centerOn);
+  centerRef.current = centerOn;
   useEffect(() => {
-    if (focusKey) centerOn(focusKey);
-  }, [focusTick, focusKey, centerOn]);
+    if (focusKey) centerRef.current(focusKey);
+  }, [focusTick, focusKey]);
 
   const onNodeClick: NodeMouseHandler<CardNode | FrameNode> = useCallback(
     (_, n) => select(n.type === "card" ? n.id : null),
@@ -244,6 +257,7 @@ export function Flow() {
       <MiniMap
         pannable
         zoomable
+        style={{ width: 200, height: 140, marginRight: insets.right + 12 }}
         nodeClassName={(n) => {
           if (n.type === "scene") return "mm-scene";
           const d = n.data as unknown as { current: boolean; visited: boolean };

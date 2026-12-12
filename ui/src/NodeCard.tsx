@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
-import { Clapperboard, MessageSquare, Repeat } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Clapperboard, Repeat } from "lucide-react";
 import type { StoryNode } from "./api";
 import { Thumb } from "./Thumb";
 
@@ -9,16 +10,22 @@ type CardData = {
   current: boolean;
   visited: boolean;
   dim: boolean;
+  /** Its scene group's hue: tints a card without a picture. */
+  hue: number | null;
 };
 
 export type CardNode = Node<CardData, "card">;
 
 const COMPACT_BELOW = 0.5;
 
-function Cover({ node }: { node: StoryNode }) {
+function Cover({ node, hue }: { node: StoryNode; hue: number | null }) {
   const c = node.cover;
-  if (!c) return <div className="cover cover-empty">{node.lines > 0 && <MessageSquare size={26} strokeWidth={1.5} />}</div>;
-  if (c.kind === "movie") return <div className="cover cover-empty"><Clapperboard size={26} strokeWidth={1.5} /></div>;
+  if (!c || c.kind === "movie")
+    return (
+      <div className="cover cover-empty" style={{ "--hue": hue ?? 225 } as CSSProperties}>
+        {c && <Clapperboard size={22} strokeWidth={1.5} />}
+      </div>
+    );
   return <Thumb className="cover" file={c.file} width={320} draggable={false} />;
 }
 
@@ -37,7 +44,7 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
   return (
     <div className={cls} title={node.labels.join(", ")}>
       <Handle type="target" position={Position.Top} className="handle" />
-      {!compact && <Cover node={node} />}
+      {!compact && <Cover node={node} hue={data.hue} />}
       <div className="card-body">
         <div className="card-title">{node.title}</div>
         {!compact && (

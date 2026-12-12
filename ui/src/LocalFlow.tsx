@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
-import { nodeTypes, truncate, useHighlight } from "./Flow";
+import { nodeTypes, truncate, useHighlight, useHues } from "./Flow";
 import { layoutLocal, NODE_H, NODE_W, type Positions } from "./layout";
 import type { CardNode } from "./NodeCard";
 import { useStore } from "./store";
@@ -20,8 +20,10 @@ export function LocalFlow() {
   const select = useStore((s) => s.select);
   const edge = useStore((s) => s.edge);
   const selectEdge = useStore((s) => s.selectEdge);
+  const insets = useStore((s) => s.insets);
   // The sheet is already centred on the selected node: only a picked connection lights up here.
   const lit = useHighlight(nodes, null, edge);
+  const hues = useHues();
   const jumpTo = useStore((s) => s.jumpTo);
   const focus = selected ?? current;
   const [local, setLocal] = useState<Local | null>(null);
@@ -49,9 +51,11 @@ export function LocalFlow() {
     // Half extents around the focus, so it can sit in the middle.
     const hw = Math.max(...ps.map((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.x + NODE_W - cx)))) + 40;
     const hh = Math.max(...ps.map((q) => Math.max(Math.abs(q.y - p.y), Math.abs(q.y + NODE_H - cy)))) + 40;
-    const zoom = Math.max(0.1, Math.min(1, width / (2 * hw), height / (2 * hh)));
-    void rf.setCenter(cx, cy, { zoom, duration: 300 });
-  }, [local, width, height, rf]);
+    // Fit into what the floating panels leave visible, and center there.
+    const clear = width - insets.left - insets.right;
+    const zoom = Math.max(0.1, Math.min(1, clear / (2 * hw), height / (2 * hh)));
+    void rf.setCenter(cx + (insets.right - insets.left) / (2 * zoom), cy, { zoom, duration: 300 });
+  }, [local, width, height, insets, rf]);
 
   const rfNodes: CardNode[] = useMemo(
     () =>
@@ -63,9 +67,9 @@ export function LocalFlow() {
         height: NODE_H,
         selected: k === selected,
         draggable: false,
-        data: { node: nodes[k], current: k === current, visited: visited.has(k), dim: lit ? !lit.node(k) : false },
+        data: { node: nodes[k], current: k === current, visited: visited.has(k), dim: lit ? !lit.node(k) : false, hue: hues.get(k) ?? null },
       })),
-    [local, nodes, selected, current, visited, lit],
+    [local, nodes, selected, current, visited, lit, hues],
   );
 
   const rfEdges: Edge[] = useMemo(() => {
@@ -83,7 +87,6 @@ export function LocalFlow() {
                 // Few edges here: every branch shows its choice or condition.
                 label: e.text ? truncate(e.text, 40) : undefined,
                 style: lit && !lit.edge(k, e.to) ? { opacity: 0.1 } : undefined,
-                zIndex: lit?.edge(k, e.to) ? 10 : 0,
                 labelBgPadding: [8, 4] as [number, number],
                 labelBgBorderRadius: 10,
                 markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },

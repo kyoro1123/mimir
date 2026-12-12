@@ -67,6 +67,7 @@ function TopBar() {
         )}
         {status.game && !status.connected && (
           <button
+            className="primary"
             onClick={() =>
               api.launch().catch((e) => notify(`启动失败：${e.message}`, "error"))
             }
@@ -91,7 +92,7 @@ function Rail() {
   const panel = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
   return (
-    <nav className="rail">
+    <nav className="rail glass">
       {PANELS.map((p) => (
         <button
           key={p.id}
@@ -106,8 +107,9 @@ function Rail() {
   );
 }
 
-/** What the canvas shows, and where it looks. */
+/** What the canvas shows, and where it looks. Floats beside the left panel. */
 function CanvasTools() {
+  const left = useStore((s) => s.insets.left);
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const depth = useStore((s) => s.depth);
@@ -118,7 +120,7 @@ function CanvasTools() {
   const select = useStore((s) => s.select);
   const focus = useStore((s) => s.focus);
   return (
-    <div className="canvas-tools">
+    <div className="canvas-tools glass" style={{ left: left + 8 }}>
       <div className="segmented">
         <button className={view === "global" ? "active" : ""} onClick={() => setView("global")}>
           全局
@@ -156,6 +158,10 @@ function CanvasTools() {
   );
 }
 
+/** Widths of the floating rail (with its margin) and details panel; the CSS matches. */
+const RAIL = 60;
+const DRAWER = 380;
+
 function Toast() {
   const toast = useStore((s) => s.toast);
   if (!toast) return null;
@@ -171,6 +177,8 @@ export function App() {
   const loadLibrary = useStore((s) => s.loadLibrary);
   const view = useStore((s) => s.view);
   const panel = useStore((s) => s.panel);
+  const drawerOpen = useStore((s) => s.selected !== null && s.nodes[s.selected] !== undefined);
+  const setInsets = useStore((s) => s.setInsets);
   const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem("mimir.panelWidth")) || 320);
 
   // Drag the panel's edge: a wide variables table reads better.
@@ -188,6 +196,11 @@ export function App() {
     window.addEventListener("pointerup", up);
   };
 
+  // The panels float over the canvas: tell it what they cover, so it centers in the clear part.
+  useEffect(() => {
+    setInsets({ left: positions ? RAIL + (panel ? panelWidth + 8 : 0) : 0, right: drawerOpen ? DRAWER + 8 : 0 });
+  }, [positions, panel, panelWidth, drawerOpen, setInsets]);
+
   useEffect(() => {
     void load();
     void loadLibrary();
@@ -201,19 +214,15 @@ export function App() {
         <ReactFlowProvider>
           {positions ? (
             <>
+              <div className="canvas">{view === "global" ? <Flow /> : <LocalFlow />}</div>
               <Rail />
               {panel && (
-                <>
-                  <aside className="panel" style={{ width: panelWidth }}>
-                    {panel === "favorites" ? <FavoritesPanel /> : <VarsPanel />}
-                  </aside>
-                  <div className="panel-resize" onPointerDown={resizePanel} title="拖动调整宽度" />
-                </>
+                <aside className="panel glass" style={{ width: panelWidth }}>
+                  {panel === "favorites" ? <FavoritesPanel /> : <VarsPanel />}
+                  <div className="panel-resize" onPointerDown={resizePanel} />
+                </aside>
               )}
-              <div className="canvas">
-                {view === "global" ? <Flow /> : <LocalFlow />}
-                <CanvasTools />
-              </div>
+              <CanvasTools />
             </>
           ) : (
             <div className="empty">
