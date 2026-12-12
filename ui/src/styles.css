@@ -299,3 +299,4 @@ button.icon { background: none; border: none; color: var(--muted); font-size: 16
 .hit-value { color: #ce9178; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hit-path { grid-column: 1 / -1; color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .panel h3 + .search-input { margin-top: -2px; }
+.tag.temp { color: var(--muted); border: 1px dashed var(--border); background: none; }

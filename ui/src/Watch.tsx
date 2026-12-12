@@ -110,6 +110,11 @@ function VarNode({
         <span className="var-label" title={path ?? label}>
           {label}
         </span>
+        {value?.saved === false && (
+          <span className="tag temp" title="不在存档里：游戏会临时重算，读档后重置">
+            临时
+          </span>
+        )}
         {value && <span className="var-type">{value.type}</span>}
         {shown}
         {onRemove && value && path && (
@@ -285,7 +290,7 @@ export function WatchPanel() {
           用上面的搜索找到变量，点一下加入监视。可以展开列表和对象、点击数值修改，或用 ❄ 冻结（体力、金钱一直不减）。
           剧情推进时数值自动刷新，变了的会高亮。
           <br />
-          找不到名字时：输入游戏里看到的数字（如 =1），等它在游戏里变化后点「变大」「变了」，几轮就能锁定。
+          搜索范围是存档里的全部数值，包括嵌在角色、物品等对象深处的。找不到名字时：输入游戏里看到的数字（如 =1），等它在游戏里变化后点「变大」「变了」，几轮就能锁定。
         </p>
       ) : (
         <div className="var-tree">

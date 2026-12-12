@@ -118,6 +118,11 @@ function VarLine({ v }: { v: NodeVar }) {
     <div className="nv">
       <div className="nv-row">
         <VarToken text={v.name} />
+        {value?.saved === false && (
+          <span className="tag temp" title="不在存档里：游戏在场景中临时算出，读档后会重置">
+            临时
+          </span>
+        )}
         <span className="nv-value">{value === undefined ? "" : value === null ? "未定义" : value.repr}</span>
         <button
           className="link small"
@@ -216,6 +221,7 @@ export function Drawer() {
   const fetchEvals = useStore((s) => s.fetchEvals);
   const fetchVars = useStore((s) => s.fetchVars);
   const setPanel = useStore((s) => s.setPanel);
+  const varValues = useStore((s) => s.varValues);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -332,7 +338,7 @@ export function Drawer() {
             )}
             {(dynamic.length > 0 || routes.some((e) => e.kind === "screen")) && (
               <p className="hint small">
-                这里的去向由游戏界面决定，解锁要求（比如某项等级）写在界面代码里，不在下面的条件中。
+                这里的去向由游戏界面决定，解锁要求（比如某项等级）写在界面代码里，不在下面的条件中，但数值本身在存档里。
                 <button className="link small" onClick={() => setPanel("watch")}>
                   去「找变量」
                 </button>
@@ -351,9 +357,12 @@ export function Drawer() {
         {detail && detail.vars.length > 0 && (
           <section>
             <h4>相关变量</h4>
-            {detail.vars.map((v) => (
-              <VarLine key={v.name} v={v} />
-            ))}
+            {/* What a save keeps first: changing it lasts; temporary values come last. */}
+            {[...detail.vars]
+              .sort((a, b) => Number(varValues[a.name]?.saved === false) - Number(varValues[b.name]?.saved === false))
+              .map((v) => (
+                <VarLine key={v.name} v={v} />
+              ))}
           </section>
         )}
 

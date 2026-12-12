@@ -48,7 +48,8 @@ export type NodeVar = { name: string; readers: string[]; writers: string[] };
 export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean; vars: NodeVar[] };
 
 /** A variable as the game holds it now; `size`: how many children it can expand into. */
-export type VarValue = { repr: string; type: string; size: number };
+/** `saved`: a save keeps it (else it is recomputed by the game and lost on load). */
+export type VarValue = { repr: string; type: string; size: number; saved?: boolean };
 /** One level down a variable: a list item, dict entry or attribute. `path` is null when it cannot be addressed (set elements). */
 export type VarChild = VarValue & { label: string; path: string | null };
 

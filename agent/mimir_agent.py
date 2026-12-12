@@ -493,7 +493,7 @@ def _info(v):
 
 def var_info(path):
     try:
-        return _info(var_get(path))
+        return dict(_info(var_get(path)), saved=is_saved(path))
     except Exception:
         return None  # undefined
 
@@ -505,90 +505,31 @@ def var_children(path):
     ]
 
 
-def _assigned_names(src):
-    """Module-level names a python block assigns, and names its functions
-    declare `global`: the store variables it defines."""
-    try:
-        tree = ast.parse(src)
-    except Exception:
-        return set()
-    out = set()
-
-    def target(t):
-        if isinstance(t, ast.Name):
-            out.add(t.id)
-        elif isinstance(t, (ast.Tuple, ast.List)):
-            for e in t.elts:
-                target(e)
-
-    def block(stmts):
-        for st in stmts:
-            if isinstance(st, (ast.FunctionDef, ast.ClassDef)) or type(st).__name__ == "AsyncFunctionDef":
-                continue
-            if isinstance(st, ast.Assign):
-                for t in st.targets:
-                    target(t)
-            elif isinstance(st, ast.AugAssign) or type(st).__name__ == "AnnAssign":
-                target(st.target)
-            for field in ("body", "orelse", "finalbody", "handlers"):
-                sub = getattr(st, field, None)
-                if isinstance(sub, list):
-                    block(sub)
-
-    block(tree.body)
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Global):
-            out.update(n.names)
-    return out
-
-
-_defined = {"names": None}
-
-
-def _game_defined_names():
-    """Variables the game's own script defines (define, default, python blocks)."""
-    if _defined["names"] is None:
-        names = set()
-        for node in list(renpy.game.script.namemap.values()):
-            if _is_engine_file(getattr(node, "filename", None)):
-                continue
-            t = type(node).__name__
-            store = getattr(node, "store", "store") or "store"
-            prefix = "" if store == "store" else store[len("store."):] + "."
-            if t in ("Define", "Default"):
-                names.add(prefix + node.varname)
-            elif t in ("Python", "EarlyPython"):
-                code = getattr(node, "code", None)
-                for n in _assigned_names(getattr(code, "source", None) or ""):
-                    names.add(prefix + n)
-        _defined["names"] = names
-    return _defined["names"]
-
-
 def var_names():
-    """Every variable worth showing a player: what saves hold (store variables
-    changed since the game started), everything the game's script defines,
-    and persistent data. Modules, classes and functions are left out."""
-    names = set(_game_defined_names())
+    """The variables a save holds, as Ren'Py's own variable viewer lists them:
+    store variables changed since the game started (`_` names are the
+    engine's), plus persistent data. Constants and values a scene computes
+    on the fly are not saved: loading resets them, so they are left out."""
+    names = []
     for sn, d in renpy.python.store_dicts.items():
         if sn.startswith("store._"):
             continue
         prefix = "" if sn == "store" else sn[len("store."):] + "."
-        for vn in d.ever_been_changed:
-            if not vn.startswith("_") and vn in d:
-                names.add(prefix + vn)
-    for k in vars(renpy.game.persistent):
-        if not k.startswith("_"):
-            names.add("persistent." + k)
+        names += [prefix + vn for vn in d.ever_been_changed if not vn.startswith("_") and vn in d]
+    names += ["persistent." + k for k in vars(renpy.game.persistent) if not k.startswith("_")]
     out = []
     for n in names:
-        try:
-            v = var_get(n)
-        except Exception:
-            continue
+        v = var_get(n)
         if not (inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v)):
             out.append(n)
     return sorted(out)
+
+
+def is_saved(path):
+    """Whether a save keeps this variable (its root): editing anything else
+    lasts only until the game recomputes it or a save is loaded."""
+    root = _steps(path)[0][1]
+    return root == "persistent" or root in renpy.python.store_dicts["store"].ever_been_changed
 
 
 # Finding a variable without knowing its name. Values a player sees in the
@@ -697,11 +638,9 @@ def var_search(q, limit=200):
                 break
             score += n
         else:
-            # More words matched first; then the game's state before its
-            # UPPER_CASE constants; then shorter paths.
-            hits.append((-score, path.split(".")[0].split("[")[0].isupper(), len(path), path, v))
-    hits.sort(key=lambda h: h[:3])
-    return [dict(_info(v), path=path) for _s, _c, _n, path, v in hits[:limit]]
+            hits.append((-score, len(path), path, v))  # most words matched, then shortest
+    hits.sort(key=lambda h: h[:2])
+    return [dict(_info(v), path=path) for _s, _n, path, v in hits[:limit]]
 
 
 # Conditions are only evaluated when they cannot change anything: calls are
