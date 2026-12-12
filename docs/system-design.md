@@ -39,7 +39,7 @@ Agent（game/zz_mimir.rpy + mimir_agent.py · py2.7/py3 兼容 · 只用标准�
 
 | 接口 | 作用 |
 |---|---|
-| `GET /hello` | Agent 版本和协议版本 |
+| `GET /hello` | Agent 版本 |
 | `GET /export` | 原始导出（gzip JSON） |
 | `GET /seen` | 玩家看过的语句（`persistent._seen_ever`，跨会话） |
 | `GET /file?p=` | 通过 `renpy.loader` 读取资源，RPA 归档里的也能读，无需解包 |
@@ -127,7 +127,7 @@ StoryNode {
 }
 ```
 
-内容（台词、画面、装饰性选项）在 `beats[]` 里，打开详情时才取。key 跨版本稳定，以后的笔记、翻译可以按 key 挂载。
+台词和装饰性选项在 `beats[]` 里，打开详情时才取。key 跨版本稳定，以后的笔记、翻译可以按 key 挂载。
 
 ---
 

@@ -580,7 +580,7 @@ class Builder {
       r = matches.length ? this.images[minBy(matches, (kp) => kp.length).join(" ")] : undefined;
     }
     if (!r || !r.file) return null;
-    return { name, kind: r.kind as Media["kind"], file: r.file, scene: st.t === "Scene" };
+    return { kind: r.kind as Media["kind"], file: r.file };
   }
 
   flavorBeat(sid: string): Extract<Beat, { items: unknown }> {
@@ -635,12 +635,7 @@ class Builder {
           lines += 1;
         } else if (t === "Scene" || t === "Show") {
           const v = this.resolveVisual(st);
-          if (v) {
-            addMedia(v);
-            beats.push({ type: "visual", ...v });
-          }
-        } else if (t === "Call" && this.sharedRefs.has(sid)) {
-          for (const c of this.sharedRefs.get(sid)!) beats.push({ type: "call", label: this.labelName.get(c) ?? c });
+          if (v) addMedia(v);
         }
       }
 
@@ -713,7 +708,7 @@ class Builder {
       if (n.cover === null && ps.length === 1) {
         const p = nodes.get(ps[0])!;
         const from = p.media.length ? p.media[p.media.length - 1] : p.cover;
-        if (from) n.cover = { ...from, inherited: true };
+        if (from) n.cover = from;
       }
     }
 

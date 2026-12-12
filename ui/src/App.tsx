@@ -18,7 +18,7 @@ import { useStore, type Panel } from "./store";
 import { VarsPanel } from "./Vars";
 
 function TopBar() {
-  const build = useStore((s) => s.build);
+  const version = useStore((s) => s.version);
   const status = useStore((s) => s.status);
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
@@ -46,7 +46,7 @@ function TopBar() {
       </div>
       <div className="game">
         <GameMenu />
-        {build?.version && <span className="muted">{/^\d/.test(build.version) ? "v" : ""}{build.version}</span>}
+        {version && <span className="muted">{/^\d/.test(version) ? "v" : ""}{version}</span>}
       </div>
       {positions && <NodeNav />}
       <div className="status" data-tauri-drag-region>

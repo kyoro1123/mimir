@@ -1,5 +1,5 @@
 // What the UI gets from Mimir's logic (core/), and the calls themselves (core/app.ts).
-export type Media = { name: string; kind: "image" | "movie"; file: string; scene?: boolean; inherited?: boolean };
+export type Media = { kind: "image" | "movie"; file: string };
 
 /** One branch decision on the way out of a node. `cond`: what must hold (null: nothing, or an else branch). */
 export type Step = { kind: "choice" | "condition" | "screen"; text: string | null; cond: string | null };
@@ -35,9 +35,7 @@ export type SceneGroup = { id: string; title: string; keys: string[] };
 
 export type Beat =
   | { type: "say"; who: string | null; what: string }
-  | ({ type: "visual" } & Media)
-  | { type: "choice" | "branch"; key?: boolean; items: { text: string | null; cond: string | null; effects: string[]; lines: number; impacts?: Impact[] }[] }
-  | { type: "call"; label: string };
+  | { type: "choice" | "branch"; key?: boolean; items: { text: string | null; cond: string | null; effects: string[]; lines: number; impacts?: Impact[] }[] };
 
 export type Impact = { key: string; title: string; var: string };
 
@@ -51,7 +49,7 @@ export type VarValue = { repr: string; type: string; size: number; saved?: boole
 /** One level down a variable: a list item, dict entry or attribute. `path` is null when it cannot be addressed (set elements). */
 export type VarChild = VarValue & { label: string; path: string | null };
 
-export type GameRef = { root: string; name: string };
+type GameRef = { root: string; name: string };
 export type GameEntry = GameRef & { added: number; opened: number; current: boolean };
 
 export type Status = {
@@ -66,7 +64,8 @@ export type Status = {
 
 /** The open game's story, once exported; with what the player has kept of it. */
 export type Story = {
-  build: { name: string | null; version: string | null; renpy: string | null };
+  /** The game's own version string. */
+  version: string | null;
   nodes: StoryNode[];
   groups: SceneGroup[];
   visited: string[];

@@ -4,7 +4,7 @@
 import type { Export } from "./export";
 import type { StoryGraph } from "./graph";
 
-export type Built = { graph: StoryGraph; game: NonNullable<Export["game"]>; agent: string | null };
+type Built = { graph: StoryGraph; game: NonNullable<Export["game"]>; agent: string | null };
 
 export function buildInWorker(gz: Uint8Array<ArrayBuffer>): Promise<Built> {
   const worker = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });

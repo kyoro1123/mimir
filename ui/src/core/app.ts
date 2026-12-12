@@ -115,7 +115,7 @@ export const app = {
     if (!session || !g) return null;
     const { game, meta } = session.project;
     return {
-      build: { name: game.name ?? null, version: game.version ?? null, renpy: game.renpy ?? null },
+      version: game.version ?? null,
       nodes: [...g.nodes.values()].map(card),
       groups: g.groups,
       visited: [...session.visited].sort(),

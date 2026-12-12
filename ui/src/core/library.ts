@@ -6,7 +6,7 @@ import { resolve } from "@tauri-apps/api/path";
 import { exists } from "@tauri-apps/plugin-fs";
 import { baseName, dataRoot, join, readJson, writeJson } from "./files";
 
-export type GameRecord = { root: string; name: string; added: number; opened: number };
+type GameRecord = { root: string; name: string; added: number; opened: number };
 type Data = { games: GameRecord[]; last: string | null };
 
 /** The game folder (the one holding game/); its game/ subfolder works too. */

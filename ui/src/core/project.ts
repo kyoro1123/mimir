@@ -18,7 +18,7 @@ const AGENT_FILES: [string, string][] = [["zz_mimir.rpy", agentRpy], ["mimir_age
 const AGENT_LEFTOVERS = ["zz_mimir.rpy", "mimir_agent.py", "zz_mimir.rpyc", "zz_mimir.rpyc.bak", "mimir_agent.json"];
 const SKIP_DIRS = new Set(["saves", "cache", "__pycache__", "tl"]);
 
-export type Meta = {
+type Meta = {
   fingerprint: string | null;
   learned: [string, string][];
   favorites: string[]; // node keys, in the order the player added them
@@ -26,7 +26,7 @@ export type Meta = {
   unlock: boolean; // offer every menu choice, whatever its condition
 };
 
-export type AgentInfo = { port: number; token: string; agent: string };
+export type AgentInfo = { port: number; token: string };
 
 export class Project {
   graph: StoryGraph | null = null;

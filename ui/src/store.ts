@@ -5,13 +5,12 @@ import { layoutGraph, type Group, type Positions } from "./layout";
 export type Panel = "favorites" | "vars";
 export type Link = { from: string; to: string };
 
-type Build = { name: string | null; version: string | null; renpy: string | null };
-
 type State = {
   loading: boolean;
   /** Games the user has added; the open one has `current`. */
   library: GameEntry[];
-  build: Build | null;
+  /** The game's own version string. */
+  version: string | null;
   nodes: Record<string, StoryNode>;
   positions: Positions | null;
   groups: Group[];
@@ -88,7 +87,7 @@ let loadGeneration = 0;
 export const useStore = create<State>((set, get) => ({
   loading: true,
   library: [],
-  build: null,
+  version: null,
   nodes: {},
   positions: null,
   groups: [],
@@ -118,7 +117,7 @@ export const useStore = create<State>((set, get) => ({
     if (gen !== loadGeneration) return;
     if (!g) {
       // No game open, or not exported yet: nothing to draw. (Status comes live.)
-      set({ loading: false, build: null, nodes: {}, positions: null, groups: [],
+      set({ loading: false, version: null, nodes: {}, positions: null, groups: [],
         visited: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
       return;
     }
@@ -128,7 +127,7 @@ export const useStore = create<State>((set, get) => ({
     if (gen !== loadGeneration) return;
     set({
       loading: false,
-      build: g.build,
+      version: g.version,
       nodes,
       positions,
       groups,

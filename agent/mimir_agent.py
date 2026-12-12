@@ -45,7 +45,6 @@ import renpy
 R = renpy.exports
 
 AGENT_VERSION = "0.1.1"  # bump when the export changes: Mimir re-exports
-PROTOCOL = 1
 DEFAULT_PORT = 47800
 
 try:
@@ -786,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         try:
             if url.path == "/hello":
-                return self._send(200, {"agent": AGENT_VERSION, "protocol": PROTOCOL})
+                return self._send(200, {"agent": AGENT_VERSION})
             if url.path == "/export":
                 return self._send(200, export_gz(), "application/json", {"Content-Encoding": "gzip"})
             if url.path == "/vars":
@@ -886,8 +885,7 @@ def _start_server():
     t.daemon = True
     t.start()
 
-    info = {"port": srv.server_address[1], "token": TOKEN, "pid": os.getpid(),
-            "agent": AGENT_VERSION, "protocol": PROTOCOL}
+    info = {"port": srv.server_address[1], "token": TOKEN}
     try:
         with open(os.path.join(renpy.config.gamedir, "mimir_agent.json"), "w") as f:
             json.dump(info, f)

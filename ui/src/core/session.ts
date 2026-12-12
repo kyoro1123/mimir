@@ -10,7 +10,7 @@ import { thumbnail } from "./thumbs";
 const JUMP_SETTLE = 1500; // ms after a jump during which transitions are not "natural"
 const RETRY = 1500; // ms between attempts to reach the agent
 
-export type Broadcast = (msg: LiveMsg) => void;
+type Broadcast = (msg: LiveMsg) => void;
 type Event = { evt?: string; stmt?: string; level?: number; main_menu?: boolean } & Record<string, unknown>;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

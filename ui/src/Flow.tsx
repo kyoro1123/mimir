@@ -81,7 +81,7 @@ export function plain(s: string) {
   return s.replace(/\{\{|\{[^{}]*\}/g, (m) => (m === "{{" ? "{" : ""));
 }
 
-export function truncate(s: string, n: number) {
+function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
