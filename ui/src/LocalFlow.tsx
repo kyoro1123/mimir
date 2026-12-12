@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
-import { nodeTypes, truncate, useHighlight, useHues } from "./Flow";
+import { edgeLabel, nodeTypes, useHighlight, useHues } from "./Flow";
 import { layoutLocal, NODE_H, NODE_W, type Positions } from "./layout";
 import type { CardNode } from "./NodeCard";
 import { useStore } from "./store";
@@ -85,7 +85,7 @@ export function LocalFlow() {
                 type: "default",
                 className: `e-${e.kind}${lit?.edge(k, e.to) ? " lit" : ""}`,
                 // Few edges here: every branch shows its choice or condition.
-                label: e.text ? truncate(e.text, 40) : undefined,
+                label: edgeLabel(e, 40),
                 style: lit && !lit.edge(k, e.to) ? { opacity: 0.1 } : undefined,
                 labelBgPadding: [8, 4] as [number, number],
                 labelBgBorderRadius: 10,

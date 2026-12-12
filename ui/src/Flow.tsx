@@ -9,7 +9,7 @@ import {
   type Edge,
   type NodeMouseHandler,
 } from "@xyflow/react";
-import type { StoryNode } from "./api";
+import type { OutEdge, Step, StoryNode } from "./api";
 import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { SceneFrame, type FrameNode } from "./SceneFrame";
@@ -78,6 +78,26 @@ export function useHues(): Map<string, number> {
 
 export function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+/** A call to one of the game's own functions: its name says little, the rule is in its body. */
+const GAME_CALL = /(?<![\w.])(?!(?:len|not|and|or|in|is)\b)[A-Za-z_]\w*\s*\(/;
+
+/** What an edge says on the canvas: each step's words, the choice the player
+ *  makes or a condition that reads plainly. Conditions behind the game's own
+ *  functions, and else branches, say nothing worth the room. */
+export function edgeLabel(e: OutEdge, max: number): string | undefined {
+  const steps: Step[] = e.steps?.length
+    ? e.steps
+    : e.kind === "condition"
+      ? [{ kind: "condition", text: null, cond: e.text === "else" ? null : e.text }]
+      : [{ kind: "choice", text: e.text, cond: null }];
+  const words = steps.flatMap((s) =>
+    s.kind === "condition" ? (s.cond && !GAME_CALL.test(s.cond) ? [s.cond] : []) : s.text ? [s.text] : [],
+  );
+  // Steps tell the first way; more ways to the same scene are left to the details.
+  const more = e.text?.includes(" / ") ? " / …" : "";
+  return words.length ? truncate(words.join(" → "), max - more.length) + more : undefined;
 }
 
 export function Flow() {
@@ -150,6 +170,9 @@ export function Flow() {
       n.out.forEach((e, i) => {
         if (!e.to || !nodes[e.to]) return;
         const on = lit ? lit.edge(n.key, e.to) : n.key === current;
+        // Words only on the connection asked about (a picked one, or the ways out of
+        // where the game is): a selected node's many edges would stack their labels.
+        const told = edge ? edge.from === n.key && edge.to === e.to : !lit && n.key === current;
         const far = lit
           ? !on
           : current !== null &&
@@ -160,7 +183,7 @@ export function Flow() {
           target: e.to,
           type: "default",
           className: `e-${e.kind}${lit && on ? " lit" : ""}`,
-          label: on && e.text ? truncate(e.text, 48) : undefined,
+          label: told ? edgeLabel(e, 48) : undefined,
           labelBgPadding: [8, 4],
           labelBgBorderRadius: 10,
           animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
@@ -170,7 +193,7 @@ export function Flow() {
       });
     }
     return out;
-  }, [nodes, current, dist, lit]);
+  }, [nodes, current, dist, lit, edge]);
 
   // Center on a node with a short animation, keeping the user's zoom.
   const centerOn = useCallback(
