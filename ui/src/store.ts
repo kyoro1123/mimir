@@ -48,6 +48,9 @@ type State = {
   load: () => Promise<void>;
   /** Jump the game to a node; reports the outcome as a toast. */
   jumpTo: (key: string, mode?: "auto" | "direct") => Promise<void>;
+  /** The last jump made from here, which can be taken back (the game loads its state from before). */
+  lastJump: { to: string; from: string | null } | null;
+  undoJump: () => Promise<void>;
   loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
@@ -114,7 +117,7 @@ export const useStore = create<State>((set, get) => ({
     if (!g.ready) {
       // No game open, or not exported yet: nothing to draw.
       set({ loading: false, status, build: null, nodes: {}, positions: null, groups: [],
-        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], evals: {}, varValues: {}, selected: null, history: [], hIndex: -1 });
+        visited: new Set(), snapshots: new Set(), favorites: [], watch: [], evals: {}, varValues: {}, lastJump: null, selected: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -139,10 +142,23 @@ export const useStore = create<State>((set, get) => ({
 
   jumpTo: async (key, mode = "auto") => {
     try {
+      const from = get().status.current;
       const r = await api.jump(key, mode);
+      set({ lastJump: { to: key, from } });
       get().notify(r.via === "snapshot" ? "已读取快照跳转" : "已直接跳转（状态可能不一致）");
     } catch (e) {
       get().notify(`跳转失败：${(e as Error).message}`, "error");
+    }
+  },
+
+  lastJump: null,
+  undoJump: async () => {
+    try {
+      await api.undo();
+      set({ lastJump: null });
+      get().notify("已撤回到跳转前");
+    } catch (e) {
+      get().notify(`撤回失败：${(e as Error).message}`, "error");
     }
   },
 

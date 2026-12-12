@@ -24,7 +24,6 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .impact import node_vars
 from .library import Library
 from .project import Project
 from .thumbs import is_image, make_thumb, thumb_path
@@ -426,7 +425,7 @@ def create_app(library: Library, ui_dist: Path | None = None, open_root: str | N
             raise HTTPException(404, "no such node")
         n = g.nodes[key]
         return {**n.to_json(), "beats": n.beats, "snapshot": s.project.has_snapshot(key),
-                "visited": key in s.visited, "vars": node_vars(g, key)}
+                "visited": key in s.visited}
 
     @app.post("/api/jump")
     async def jump(body: JumpBody) -> dict[str, Any]:

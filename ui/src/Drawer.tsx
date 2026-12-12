@@ -1,9 +1,10 @@
-// Node details, ordered by what a player exploring the story needs: where the
-// scene leads and what each way takes (checked against the running game), the
-// variables involved and where the story changes them, then the content.
+// Node details, kept to what a player exploring the story needs: getting
+// there, where the scene leads and the conditions on each way (checked
+// against the running game; variables show their value on hover), then the
+// content. Changing values happens in the variables panel.
 
 import { useEffect, useMemo, useState } from "react";
-import { api, mediaUrl, type Beat, type NodeDetail, type NodeVar, type OutEdge, type Step } from "./api";
+import { api, mediaUrl, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
 import { Code, VarToken } from "./Code";
 import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
@@ -99,51 +100,6 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
             : value
               ? `现在的值：${value.repr}`
               : "现在还没有值：进入这段剧情后才会算出来。"}
-          目标节点也可以用顶部搜索直接找到。
-        </div>
-      )}
-    </div>
-  );
-}
-
-function VarLine({ v }: { v: NodeVar }) {
-  const value = useStore((s) => s.varValues[v.name]);
-  const watched = useStore((s) => s.watch.includes(v.name));
-  const toggleWatch = useStore((s) => s.toggleWatch);
-  const setPanel = useStore((s) => s.setPanel);
-  const nodes = useStore((s) => s.nodes);
-  const open = useStore((s) => s.open);
-  const writers = v.writers.filter((k) => nodes[k]);
-  return (
-    <div className="nv">
-      <div className="nv-row">
-        <VarToken text={v.name} />
-        {value?.saved === false && (
-          <span className="tag temp" title="不在存档里：游戏在场景中临时算出，读档后会重置">
-            临时
-          </span>
-        )}
-        <span className="nv-value">{value === undefined ? "" : value === null ? "未定义" : value.repr}</span>
-        <button
-          className="link small"
-          onClick={() => {
-            if (!watched) toggleWatch(v.name);
-            setPanel("watch");
-          }}
-          title="固定到左侧变量面板，在那里修改或冻结"
-        >
-          {watched ? "已固定" : "修改"}
-        </button>
-      </div>
-      {writers.length > 0 && (
-        <div className="nv-writers small">
-          <span className="muted">剧情在这里改变它：</span>
-          {writers.slice(0, 6).map((k) => (
-            <button key={k} className="chip" onClick={() => open(k)}>
-              {nodes[k].title}
-            </button>
-          ))}
-          {writers.length > 6 && <span className="muted"> 等 {writers.length} 处</span>}
         </div>
       )}
     </div>
@@ -210,18 +166,16 @@ export function Drawer() {
   const nodes = useStore((s) => s.nodes);
   const current = useStore((s) => s.status.current);
   const connected = useStore((s) => s.status.connected);
-  const unlock = useStore((s) => s.status.unlock);
   const snapshots = useStore((s) => s.snapshots);
   const varTick = useStore((s) => s.varTick);
-  const evals = useStore((s) => s.evals);
   const select = useStore((s) => s.select);
   const jumpTo = useStore((s) => s.jumpTo);
   const favorites = useStore((s) => s.favorites);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const fetchEvals = useStore((s) => s.fetchEvals);
   const fetchVars = useStore((s) => s.fetchVars);
-  const setPanel = useStore((s) => s.setPanel);
-  const varValues = useStore((s) => s.varValues);
+  const lastJump = useStore((s) => s.lastJump);
+  const undoJump = useStore((s) => s.undoJump);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
 
@@ -260,7 +214,7 @@ export function Drawer() {
     ...routes.flatMap((e) => stepsOf(e).flatMap((s) => (s.cond ? [s.cond] : []))),
     ...choices.flatMap((b) => b.items.flatMap((it) => (it.cond ? [it.cond] : []))),
   ];
-  const paths = [...(detail?.vars ?? []).map((v) => v.name), ...dynamic];
+  const paths = dynamic;
 
   // Check the conditions and read the variables against the running game,
   // again whenever the story moves or a variable changes.
@@ -275,7 +229,6 @@ export function Drawer() {
   if (!selected || !node) return null;
   const hasSnapshot = snapshots.has(selected);
   const entry = hasSnapshot ? null : nearestSnapshot(selected, preds, snapshots);
-  const blocked = exprs.filter((x) => evals[x] === false).length;
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
   const images = node.media.filter((m) => m.kind === "image");
 
@@ -326,24 +279,24 @@ export function Drawer() {
               </button>
             </div>
           )}
+          {lastJump && (
+            <button
+              className="link small"
+              disabled={!connected}
+              onClick={() => void undoJump()}
+              title="游戏读取跳转前自动保存的状态"
+            >
+              ↶ 撤回刚才跳到「{nodes[lastJump.to]?.title}」
+              {lastJump.from && nodes[lastJump.from] ? `，回到「${nodes[lastJump.from].title}」` : ""}
+            </button>
+          )}
         </div>
 
         {(routes.length > 0 || dynamic.length > 0) && (
           <section>
             <h4>可以去哪里</h4>
-            {blocked > 0 && !unlock && (
-              <p className="hint small">
-                有 {blocked} 个条件现在不满足。打开顶部的「解锁选项」，游戏里的选项就都能选；或者在下面修改相关变量。
-              </p>
-            )}
             {(dynamic.length > 0 || routes.some((e) => e.kind === "screen")) && (
-              <p className="hint small">
-                这里的去向由游戏界面决定，解锁要求（比如某项等级）写在界面代码里，不在下面的条件中，但数值本身在存档里。
-                <button className="link small" onClick={() => setPanel("watch")}>
-                  去变量面板
-                </button>
-                里展开存档数据，或输入游戏里看到的文字（如「侍奉等级」）回车查找。
-              </p>
+              <p className="hint small">由游戏界面决定的去向，解锁要求不在这里列出。</p>
             )}
             {routes.map((e, i) => (
               <Route key={i} e={e} />
@@ -351,18 +304,6 @@ export function Drawer() {
             {dynamic.map((x, i) => (
               <DynamicRoute key={i} expr={x} byLabel={byLabel} />
             ))}
-          </section>
-        )}
-
-        {detail && detail.vars.length > 0 && (
-          <section>
-            <h4>相关变量</h4>
-            {/* What a save keeps first: changing it lasts; temporary values come last. */}
-            {[...detail.vars]
-              .sort((a, b) => Number(varValues[a.name]?.saved === false) - Number(varValues[b.name]?.saved === false))
-              .map((v) => (
-                <VarLine key={v.name} v={v} />
-              ))}
           </section>
         )}
 

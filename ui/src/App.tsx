@@ -59,9 +59,12 @@ function TopBar() {
           <button
             className={status.unlock ? "active" : ""}
             onClick={() => setUnlock(!status.unlock)}
-            title="打开后，游戏里所有菜单选项都能选，不满足条件的选项前面标 »（不会写进存档）"
+            title={
+              "打开后，剧情菜单里不满足条件的选项也能选，前面标 »（不写进存档）。\n" +
+              "只管菜单选项：小游戏、自定义界面上的按钮不受影响，要在左侧变量面板里改数值。"
+            }
           >
-            {status.unlock ? "🔓 选项已解锁" : "🔒 解锁选项"}
+            {status.unlock ? "🔓 菜单选项已解锁" : "🔒 解锁菜单选项"}
           </button>
         )}
         {status.game && !status.connected && (
@@ -76,18 +79,6 @@ function TopBar() {
             启动游戏
           </button>
         )}
-        <button
-          disabled={!status.connected}
-          onClick={() =>
-            api.undo().then(
-              () => notify("已撤回到跳转前"),
-              (e) => notify(`撤回失败：${e.message}`, "error"),
-            )
-          }
-          title="回到最近一次跳转之前"
-        >
-          ↶ 撤回跳转
-        </button>
       </div>
     </header>
   );

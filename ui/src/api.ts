@@ -43,9 +43,8 @@ export type Beat =
 export type Impact = { key: string; title: string; var: string };
 
 /** A variable a node tests or changes, and the other nodes that test / change it. */
-export type NodeVar = { name: string; readers: string[]; writers: string[] };
 
-export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean; vars: NodeVar[] };
+export type NodeDetail = StoryNode & { beats: Beat[]; snapshot: boolean; visited: boolean };
 
 /** A variable as the game holds it now; `size`: how many children it can expand into. */
 /** `saved`: a save keeps it (else it is recomputed by the game and lost on load). */

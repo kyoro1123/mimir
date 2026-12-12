@@ -67,19 +67,6 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
                 if key not in readers[v]:
                     readers[v].append(key)
 
-    writers: dict[str, list[str]] = defaultdict(list)
-    for sid, st in ex["stmts"].items():
-        key = g.stmt_to_node.get(sid)
-        if st["t"] != "Python" or key not in g.nodes:
-            continue
-        for line in (st.get("code") or "").splitlines():
-            m = RE_ASSIGN.match(line)
-            if m:
-                var = m.group(1).removeprefix("store.")
-                if key not in writers[var]:
-                    writers[var].append(key)
-    g.readers, g.writers = dict(readers), dict(writers)
-
     key_items = 0
     for node in g.nodes.values():
         choices = 0
@@ -119,28 +106,3 @@ def annotate_impact(g: StoryGraph, ex: Export) -> dict[str, int]:
     g.stats["impact"] = stats
     return stats
 
-
-def node_vars(g: StoryGraph, key: str) -> list[dict[str, Any]]:
-    """Variables a node's branches test or its choices change, with the other
-    nodes that test (`readers`) and change (`writers`) them."""
-    n = g.nodes[key]
-    names: set[str] = set()
-    for e in n.out:
-        for step in e.get("steps") or []:
-            names |= _cond_vars(step["cond"])
-        names |= _cond_vars(e.get("cond"))
-    for beat in n.beats:
-        for item in beat.get("items", []):
-            names |= _cond_vars(item.get("cond"))
-            for line in item.get("effects", []):
-                m = RE_ASSIGN.match(line)
-                if m:
-                    names.add(m.group(1).removeprefix("store."))
-    return [
-        {
-            "name": v,
-            "readers": [k for k in g.readers.get(v, []) if k != key],
-            "writers": [k for k in g.writers.get(v, []) if k != key],
-        }
-        for v in sorted(names)
-    ]
