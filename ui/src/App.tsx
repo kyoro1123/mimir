@@ -13,6 +13,7 @@ import { Flow } from "./Flow";
 import { AddGame, GameMenu } from "./Games";
 import { LocalFlow } from "./LocalFlow";
 import { NodeNav } from "./NodeSearch";
+import { Tips } from "./Tips";
 import { useStore, type Panel } from "./store";
 import { VarsPanel } from "./Vars";
 
@@ -59,7 +60,7 @@ function TopBar() {
           <button
             className={status.unlock ? "active" : ""}
             onClick={() => setUnlock(!status.unlock)}
-            title="剧情菜单里锁住的选项也能选"
+            data-tip="剧情菜单里锁住的选项也能选"
           >
             {status.unlock ? <LockOpen size={14} /> : <Lock size={14} />}
             {status.unlock ? "选项已解锁" : "解锁选项"}
@@ -98,7 +99,7 @@ function Rail() {
           key={p.id}
           className={panel === p.id ? "active" : ""}
           onClick={() => setPanel(panel === p.id ? null : p.id)}
-          title={p.title}
+          data-tip={p.title}
         >
           <p.icon size={18} />
         </button>
@@ -130,7 +131,7 @@ function CanvasTools() {
         </button>
       </div>
       {view === "local" && (
-        <div className="segmented" title="前后几层">
+        <div className="segmented" data-tip="前后几层">
           {[1, 2, 3].map((d) => (
             <button key={d} className={depth === d ? "active" : ""} onClick={() => setDepth(d)}>
               {d} 层
@@ -138,22 +139,21 @@ function CanvasTools() {
           ))}
         </div>
       )}
-      <button
-        className={follow ? "active" : ""}
-        disabled={!current}
-        onClick={() => {
-          setFollow(true);
-          if (current) {
+      {current && (
+        <button
+          className={follow ? "active" : ""}
+          onClick={() => {
+            setFollow(true);
             // In the local view the current node becomes the center.
             if (view === "local") select(null);
             focus(current);
-          }
-        }}
-        title="跟随游戏"
-      >
-        <LocateFixed size={14} />
-        当前
-      </button>
+          }}
+          data-tip={follow ? "正在跟随游戏" : "回到游戏所在的位置并跟随"}
+        >
+          <LocateFixed size={14} />
+          当前
+        </button>
+      )}
     </div>
   );
 }
@@ -245,6 +245,7 @@ export function App() {
         <Drawer />
       </main>
       <Toast />
+      <Tips />
     </div>
   );
 }

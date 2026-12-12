@@ -42,10 +42,10 @@ export function NodeNav() {
 
   return (
     <div className="nav">
-      <button className="icon" disabled={!canBack} onClick={() => go(-1)} title="后退（Alt+←）">
+      <button className="icon" disabled={!canBack} onClick={() => go(-1)} data-tip="后退（Alt+←）">
         <ArrowLeft size={16} />
       </button>
-      <button className="icon" disabled={!canForward} onClick={() => go(1)} title="前进（Alt+→）">
+      <button className="icon" disabled={!canForward} onClick={() => go(1)} data-tip="前进（Alt+→）">
         <ArrowRight size={16} />
       </button>
       <div className="search-box">

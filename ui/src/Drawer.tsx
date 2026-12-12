@@ -4,9 +4,11 @@
 // folded away; then the content. Values are changed in the variables panel.
 
 import { useEffect, useMemo, useState } from "react";
-import { api, type Beat, type NodeDetail, type OutEdge, type Step } from "./api";
-import { ChevronDown, ChevronRight, Play, Star, X } from "lucide-react";
+import { api, type Beat, type Impact, type NodeDetail, type OutEdge, type Step } from "./api";
+import { ChevronDown, ChevronRight, CornerDownRight, Play, RectangleHorizontal, Star, X } from "lucide-react";
+import { RE_ASSIGN } from "./core/graph";
 import { Code } from "./Code";
+import { plain } from "./Flow";
 import { FLOW_KINDS } from "./layout";
 import { useStore } from "./store";
 import { Thumb } from "./Thumb";
@@ -63,7 +65,7 @@ function Way({ e, state }: { e: OutEdge; state: State }) {
   return (
     <div className="way">
       {picks.length > 0 && (
-        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `${s.text} 界面` : s.text)).join(" → ")}</span>
+        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `${s.text} 界面` : plain(s.text!))).join(" → ")}</span>
       )}
       {e.kind === "learned" && <span className="muted">玩到过</span>}
       {unlockable && (
@@ -123,22 +125,51 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
   );
 }
 
-/** A menu in this scene whose choices do not change where it goes. */
-function Choices({ beat }: { beat: MenuBeat }) {
+/** The nodes that test a variable an effect sets: where this choice shows up again. */
+function UsedIn({ places }: { places: Impact[] }) {
   const open = useStore((s) => s.open);
+  return (
+    <div className="used-in">
+      <CornerDownRight size={12} />
+      之后用到
+      {places.map((p) => (
+        <button key={p.key} className="node-chip" onClick={() => open(p.key)}>
+          <RectangleHorizontal size={11} />
+          {p.title}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The variable an effect line assigns, as impacts name it. */
+const assigned = (line: string) => RE_ASSIGN.exec(line)?.[1].replace(/^store\./, "");
+
+/** A menu in this scene whose choices do not change where it goes: each one,
+ *  and hanging from it what it changes and where that is read again. */
+function Choices({ beat }: { beat: MenuBeat }) {
   return (
     <div className="dest">
       {beat.items.map((it, i) => (
-        <div key={i} className="choice-row">
-          <span className="choice-text">{it.text ?? "默认"}</span>
-          {it.lines > 0 && <span className="muted"> {it.lines} 句</span>}
-          {it.impacts?.map((p) => (
-            <button key={p.key} className="impact" onClick={() => open(p.key)} title={p.var}>
-              影响 {p.title}
-            </button>
-          ))}
-          {it.effects.length > 0 && <Code className="effects" text={it.effects.join("; ")} />}
-          <Conditions conds={it.cond ? [it.cond] : []} />
+        <div key={i} className="choice">
+          <div className="choice-head">
+            <span className="choice-text">{it.text ? plain(it.text) : "默认"}</span>
+            {it.lines > 0 && <span className="muted">{it.lines} 句</span>}
+          </div>
+          {(it.effects.length > 0 || it.cond) && (
+            <div className="choice-body">
+              {it.effects.map((line, j) => {
+                const places = it.impacts?.filter((p) => p.var === assigned(line)) ?? [];
+                return (
+                  <div key={j}>
+                    <Code className="effect" text={line} />
+                    {places.length > 0 && <UsedIn places={places} />}
+                  </div>
+                );
+              })}
+              <Conditions conds={it.cond ? [it.cond] : []} />
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -188,10 +219,12 @@ export function Drawer() {
   const unlock = useStore((s) => s.status.unlock);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [showLines, setShowLines] = useState(false);
+  const [allImages, setAllImages] = useState(false);
 
   useEffect(() => {
     setDetail(null);
     setShowLines(false);
+    setAllImages(false);
     if (!selected) return;
     let alive = true;
     api.node(selected).then((d) => alive && setDetail(d)).catch(() => {});
@@ -248,40 +281,45 @@ export function Drawer() {
     (states.every((s) => s === "blocked") ? blocked : reachable).push([to, ways, states]);
   }
   const starred = favorites.includes(selected);
+  const cover = node.cover?.kind === "image" ? node.cover.file : null;
+  const tools = (
+    <div className="drawer-tools">
+      <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(selected)}>
+        <Star size={16} fill={starred ? "currentColor" : "none"} />
+      </button>
+      <button className="icon" onClick={() => select(null)}>
+        <X size={16} />
+      </button>
+    </div>
+  );
 
   return (
     <aside className="drawer glass">
-      <header className="drawer-head">
-        <div>
-          <div className="drawer-title">{node.title}</div>
-          <div className="muted">
-            {[node.lines ? `${node.lines} 句` : "", selected === current ? "当前" : ""].filter(Boolean).join(" · ")}
+      {/* The scene's picture is its poster: name and the way in sit on it. */}
+      <header className={`drawer-head ${cover ? "hero" : ""}`}>
+        {cover && <Thumb className="hero-img" file={cover} width={760} />}
+        {cover && tools}
+        <div className="head-row">
+          <div className="head-text">
+            <div className="drawer-title">{node.title}</div>
+            <div className="head-meta">
+              {[node.lines ? `${node.lines} 句` : "", selected === current ? "当前" : ""].filter(Boolean).join(" · ")}
+            </div>
           </div>
-        </div>
-        <div className="drawer-tools">
-          <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(selected)} title={starred ? "取消收藏" : "收藏"}>
-            <Star size={16} fill={starred ? "currentColor" : "none"} />
-          </button>
-          <button className="icon" onClick={() => select(null)} title="关闭">
-            <X size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="drawer-scroll">
-        {node.cover?.kind === "image" && <Thumb className="drawer-cover" file={node.cover.file} width={640} />}
-
-        <div className="jump-box">
           <button className="primary" disabled={!connected} onClick={() => void jumpTo(selected)}>
             <Play size={14} fill="currentColor" />
             跳转
           </button>
-          {entry && (
-            <button disabled={!connected} onClick={() => void jumpTo(entry.key)} title={`往前 ${entry.hops} 步`}>
-              从「{nodes[entry.key].title}」开始
-            </button>
-          )}
+          {!cover && tools}
         </div>
+      </header>
+
+      <div className="drawer-scroll">
+        {entry && (
+          <button className="from" disabled={!connected} onClick={() => void jumpTo(entry.key)} data-tip={`往前 ${entry.hops} 步，带着前面的状态玩过来`}>
+            从「{nodes[entry.key].title}」开始
+          </button>
+        )}
 
         {(reachable.length > 0 || dynamic.length > 0) && (
           <section>
@@ -315,11 +353,20 @@ export function Drawer() {
 
         {images.length > 1 && (
           <section>
-            <h4>画面 <span className="count">{images.length}</span></h4>
+            <h4>
+              <span>
+                画面 <span className="count">{images.length}</span>
+              </span>
+            </h4>
             <div className="strip">
-              {images.slice(0, 40).map((m) => (
-                <Thumb key={m.file} file={m.file} width={160} title={m.name} />
+              {(allImages || images.length <= 9 ? images : images.slice(0, 8)).map((m) => (
+                <Thumb key={m.file} file={m.file} width={160} />
               ))}
+              {!allImages && images.length > 9 && (
+                <button className="more" onClick={() => setAllImages(true)}>
+                  +{images.length - 8}
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -337,13 +384,11 @@ export function Drawer() {
             {(showLines ? says : says.slice(0, 5)).map((b, i) => (
               <p key={i} className="say">
                 {b.who && <b>{b.who}：</b>}
-                {b.what}
+                {plain(b.what)}
               </p>
             ))}
           </section>
         )}
-
-        <section className="labels">{node.labels.join(", ")}</section>
       </div>
     </aside>
   );

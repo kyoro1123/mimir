@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import type { CSSProperties } from "react";
-import { Clapperboard, Repeat } from "lucide-react";
+import { Clapperboard, GitBranch, Repeat } from "lucide-react";
 import type { StoryNode } from "./api";
 import { Thumb } from "./Thumb";
 
@@ -42,7 +42,7 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
   ].join(" ");
 
   return (
-    <div className={cls} title={node.labels.join(", ")}>
+    <div className={cls}>
       <Handle type="target" position={Position.Top} className="handle" />
       {!compact && <Cover node={node} hue={data.hue} />}
       <div className="card-body">
@@ -51,7 +51,8 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
           <div className="card-meta">
             {node.lines > 0 && <span>{node.lines} 句</span>}
             {node.choices > 0 && (
-              <span className={node.key_choices ? "key" : ""} title={node.key_choices ? `${node.key_choices} 个会影响后面的剧情` : undefined}>
+              <span className="choices" data-tip={node.key_choices ? `${node.key_choices} 个之后会用到` : undefined}>
+                {node.key_choices > 0 && <GitBranch size={12} />}
                 {node.choices} 个选择
               </span>
             )}

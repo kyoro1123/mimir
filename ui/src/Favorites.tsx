@@ -29,7 +29,7 @@ export function FavoritesPanel() {
               <div className="fav-title">{n.title}</div>
               <div className="fav-label muted small">{n.labels[0]}</div>
             </button>
-            <button className="fav-x" onClick={() => toggleFavorite(k)} title="取消收藏">
+            <button className="fav-x" onClick={() => toggleFavorite(k)}>
               <X size={14} />
             </button>
           </div>

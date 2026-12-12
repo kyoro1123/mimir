@@ -142,7 +142,6 @@ function VarRow({
     cell = (
       <span
         className={`var-value ${s.kind} ${editable ? "editable" : ""}`}
-        title={value.repr}
         onClick={editable ? () => setDraft(s.text) : expandable ? () => setOpen((o) => !o) : undefined}
       >
         {s.text}
@@ -152,13 +151,13 @@ function VarRow({
   return (
     <>
       <div className={`var-row ${changed ? "changed" : ""}`}>
-        <span className="var-name" style={{ paddingLeft: level * 12 }} title={path ?? label}>
+        <span className="var-name" style={{ paddingLeft: level * 12 }}>
           <button className="twisty" disabled={!expandable} onClick={() => setOpen((o) => !o)}>
             {expandable && (open ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
           </button>
           <span className="var-label">{label}</span>
           {value?.saved === false && (
-            <span className="tag" title="读档后重置">
+            <span className="tag" data-tip="读档后重置">
               临时
             </span>
           )}
@@ -168,7 +167,7 @@ function VarRow({
           <button
             className={`icon pin ${pinned ? "on" : inside ? "inside" : ""}`}
             onClick={() => togglePin(path)}
-            title={pinned ? "取消固定" : inside ? `里面固定了 ${inside} 项` : "固定"}
+            data-tip={inside && !pinned ? `里面固定了 ${inside} 项` : undefined}
           >
             <Pin size={12} fill={pinned ? "currentColor" : "none"} />
           </button>

@@ -100,7 +100,7 @@ export function GameMenu() {
 
   return (
     <div className="game-menu" ref={ref}>
-      <button className="game-current" onClick={() => setOpen((v) => !v)} title={status.game?.root}>
+      <button className="game-current" onClick={() => setOpen((v) => !v)} data-tip={status.game?.root}>
         {status.game?.name ?? "选择游戏"}
         <ChevronDown size={14} />
       </button>
@@ -108,11 +108,11 @@ export function GameMenu() {
         <div className="game-popover">
           {library.map((g) => (
             <div key={g.root} className={`game-row ${g.current ? "current" : ""}`}>
-              <button className="game-open" onClick={() => switchTo(g.root)} disabled={g.current} title={g.root}>
+              <button className="game-open" onClick={() => switchTo(g.root)} disabled={g.current}>
                 <span className="game-name">{g.name}</span>
                 <span className="game-root">{g.root}</span>
               </button>
-              <button className="icon" onClick={() => remove(g.root, g.name)} title="移除">
+              <button className="icon" onClick={() => remove(g.root, g.name)}>
                 <X size={14} />
               </button>
             </div>

@@ -76,6 +76,11 @@ export function useHues(): Map<string, number> {
   return useMemo(() => new Map(groups.flatMap((g, i) => g.keys.map((k) => [k, HUES[i % HUES.length]] as const))), [groups]);
 }
 
+/** Text as the player reads it: without Ren'Py's text tags (`{w=0.5}`, `{b}…{/b}`); `{{` is a brace. */
+export function plain(s: string) {
+  return s.replace(/\{\{|\{[^{}]*\}/g, (m) => (m === "{{" ? "{" : ""));
+}
+
 export function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
@@ -93,7 +98,7 @@ export function edgeLabel(e: OutEdge, max: number): string | undefined {
       ? [{ kind: "condition", text: null, cond: e.text === "else" ? null : e.text }]
       : [{ kind: "choice", text: e.text, cond: null }];
   const words = steps.flatMap((s) =>
-    s.kind === "condition" ? (s.cond && !GAME_CALL.test(s.cond) ? [s.cond] : []) : s.text ? [s.text] : [],
+    s.kind === "condition" ? (s.cond && !GAME_CALL.test(s.cond) ? [s.cond] : []) : s.text ? [plain(s.text)] : [],
   );
   // Steps tell the first way; more ways to the same scene are left to the details.
   const more = e.text?.includes(" / ") ? " / …" : "";
