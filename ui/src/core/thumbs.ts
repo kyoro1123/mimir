@@ -3,7 +3,7 @@
 // page's own decoder scales and encodes it.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { exists, mkdir, writeFile } from "@tauri-apps/plugin-fs";
+import { mkdir, readDir, writeFile } from "@tauri-apps/plugin-fs";
 import type { Agent } from "./agent";
 import { join, sha1 } from "./files";
 
@@ -37,15 +37,43 @@ async function scale(data: Uint8Array<ArrayBuffer>, width: number): Promise<Uint
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+// A big story mounts and unmounts hundreds of cards while the canvas moves:
+// each thumbnail is looked up once, and the cache folder is listed once, so
+// showing a card again costs no call to the file system.
+const urls = new Map<string, Promise<string>>();
+const listed = new Map<string, Promise<Set<string>>>();
+
+function cachedNames(dir: string): Promise<Set<string>> {
+  let names = listed.get(dir);
+  if (!names) {
+    names = readDir(dir).then((es) => new Set(es.map((e) => e.name)), () => new Set<string>());
+    listed.set(dir, names);
+  }
+  return names;
+}
+
 /** A URL for the thumbnail of a game image `width` pixels wide (at most). */
-export async function thumbnail(dir: string, file: string, width: number, agent: Agent | null): Promise<string> {
-  const path = join(dir, `${(await sha1(file)).slice(0, 16)}-${width}.webp`);
-  if (!(await exists(path))) {
+export function thumbnail(dir: string, file: string, width: number, agent: Agent | null): Promise<string> {
+  const key = `${dir}|${file}|${width}`;
+  let url = urls.get(key);
+  if (!url) {
+    url = make(dir, file, width, agent);
+    urls.set(key, url);
+    url.catch(() => urls.delete(key)); // not made yet: try again, say once the game runs
+  }
+  return url;
+}
+
+async function make(dir: string, file: string, width: number, agent: Agent | null): Promise<string> {
+  const name = `${(await sha1(file)).slice(0, 16)}-${width}.webp`;
+  const names = await cachedNames(dir);
+  if (!names.has(name)) {
     if (!IMAGE_EXT.some((ext) => file.toLowerCase().endsWith(ext))) throw new Error("not an image");
     if (!agent) throw new Error("not cached and the game is not running");
     const data = await limited(async () => scale(await agent.bytes("/file", { p: file }, 60_000), width));
     await mkdir(dir, { recursive: true });
-    await writeFile(path, data);
+    await writeFile(join(dir, name), data);
+    names.add(name);
   }
-  return convertFileSrc(path);
+  return convertFileSrc(join(dir, name));
 }

@@ -17,6 +17,12 @@ import { useStore, type Link } from "./store";
 
 export const nodeTypes = { card: NodeCard, scene: SceneFrame };
 const NEAR_HOPS = 2;
+/**
+ * Connections longer than this (canvas px) are drawn only when asked about:
+ * picked, or leaving where the game is. A big story's map is tens of thousands
+ * of px across, and lines spanning it say little and make the canvas crawl.
+ */
+const LONG_EDGE = 4000;
 
 /** Hop distance from `start` over flow edges, both directions, up to `max`. */
 function hops(nodes: Record<string, StoryNode>, start: string | null, max: number): Map<string, number> {
@@ -175,6 +181,9 @@ export function Flow() {
       n.out.forEach((e, i) => {
         if (!e.to || !nodes[e.to]) return;
         const on = lit ? lit.edge(n.key, e.to) : n.key === current;
+        const a = positions?.[n.key];
+        const b = positions?.[e.to];
+        if (!on && a && b && Math.hypot(b.x - a.x, b.y - a.y) > LONG_EDGE) return;
         // Words only on the connection asked about (a picked one, or the ways out of
         // where the game is): a selected node's many edges would stack their labels.
         const told = edge ? edge.from === n.key && edge.to === e.to : !lit && n.key === current;
@@ -198,7 +207,7 @@ export function Flow() {
       });
     }
     return out;
-  }, [nodes, current, dist, lit, edge]);
+  }, [nodes, positions, current, dist, lit, edge]);
 
   // Center on a node with a short animation, keeping the user's zoom.
   const centerOn = useCallback(
