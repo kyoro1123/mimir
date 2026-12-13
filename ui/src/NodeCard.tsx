@@ -1,7 +1,8 @@
 import { memo } from "react";
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import type { CSSProperties } from "react";
-import { Clapperboard, GitBranch, Repeat } from "lucide-react";
+import { Clapperboard, Flag, MessageSquare, Repeat, Split } from "lucide-react";
+import { Count } from "./Count";
 import type { StoryNode } from "./api";
 import { Thumb } from "./Thumb";
 
@@ -49,15 +50,14 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
         <div className="card-title">{node.title}</div>
         {!compact && (
           <div className="card-meta">
-            {node.lines > 0 && <span>{node.lines} 句</span>}
+            {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} />}
             {node.choices > 0 && (
-              <span className="choices" data-tip={node.keyChoices ? `${node.keyChoices} 个改的变量在别处被判断` : undefined}>
-                {node.keyChoices > 0 && <GitBranch size={12} />}
-                {node.choices} 个选择
+              <span className={node.keyChoices ? "key" : ""}>
+                <Count icon={Split} n={node.choices} tip={node.keyChoices ? `${node.keyChoices} 个改的变量在别处被判断` : undefined} />
               </span>
             )}
             {node.loop && <Repeat size={12} />}
-            {node.root === "start" && <span className="tag">起点</span>}
+            {node.root === "start" && <Flag size={12} />}
           </div>
         )}
       </div>

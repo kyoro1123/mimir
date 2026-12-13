@@ -16,7 +16,7 @@
         "title": "Mimir",
         "width": 1280,
         "height": 800,
-        "minWidth": 900,
+        "minWidth": 1200,
         "minHeight": 600,
         "decorations": false,
         "transparent": true

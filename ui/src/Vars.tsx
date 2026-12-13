@@ -6,8 +6,9 @@
 // top; each pin is its own path, and rows holding pinned values are marked.
 // Values refresh as the story moves; changed ones light up.
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, ChevronRight, Pin, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Hourglass, Search, Star } from "lucide-react";
+import { SectionHead, useFold } from "./Section";
 import { api, type VarChild, type VarValue } from "./api";
 import { useStore } from "./store";
 
@@ -43,7 +44,7 @@ function show(v: VarValue): { text: string; kind: string; editable: boolean } {
   if (NUMBER.has(v.type)) return { text: v.repr, kind: "number", editable: true };
   if (v.type === "bool") return { text: v.repr, kind: "bool", editable: true };
   if (v.type === "NoneType") return { text: "None", kind: "none", editable: true };
-  if (v.size > 0) return { text: `${v.type} · ${v.size} 项`, kind: "group", editable: false };
+  if (v.size > 0) return { text: `${v.type} · ${v.size}`, kind: "group", editable: false };
   if (v.repr.startsWith("<")) return { text: v.type, kind: "group", editable: false };
   return { text: v.repr, kind: "literal", editable: true }; // [], {}, (1, 2)...
 }
@@ -102,14 +103,6 @@ function VarRow({
     if (draft !== s.text) void setVar(path, s.kind === "text" ? JSON.stringify(draft) : draft);
   };
 
-  const step = (e: KeyboardEvent<HTMLInputElement>) => {
-    const n = Number(draft);
-    if (s?.kind !== "number" || draft === null || Number.isNaN(n)) return;
-    e.preventDefault();
-    const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1);
-    setDraft(String(Math.round((n + by) * 1e6) / 1e6));
-  };
-
   let cell;
   if (draft !== null)
     cell = (
@@ -122,7 +115,6 @@ function VarRow({
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
           else if (e.key === "Escape") setDraft(null);
-          else if (e.key === "ArrowUp" || e.key === "ArrowDown") step(e);
         }}
         onBlur={commit}
       />
@@ -155,10 +147,10 @@ function VarRow({
           <button className="twisty" disabled={!expandable} onClick={() => setOpen((o) => !o)}>
             {expandable && (open ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
           </button>
-          <span className="var-label">{label}</span>
+          <span className="var-label">{breakable(label)}</span>
           {value?.saved === false && (
-            <span className="tag" data-tip="读档后重置">
-              临时
+            <span className="muted temp" data-tip="读档后重置">
+              <Hourglass size={12} />
             </span>
           )}
         </span>
@@ -167,9 +159,9 @@ function VarRow({
           <button
             className={`icon pin ${pinned ? "on" : inside ? "inside" : ""}`}
             onClick={() => togglePin(path)}
-            data-tip={inside && !pinned ? `里面固定了 ${inside} 项` : undefined}
+            data-tip={inside && !pinned ? `里面收藏了 ${inside} 项` : undefined}
           >
-            <Pin size={12} fill={pinned ? "currentColor" : "none"} />
+            <Star size={12} fill={pinned ? "currentColor" : "none"} />
           </button>
         ) : (
           <span />
@@ -187,6 +179,16 @@ function isInside(path: string, outer: string): boolean {
 }
 
 /** A path as a trail a player can read: `lucy › sexual_techniques › service › level`. */
+/** A long name wraps where it reads best: after `_`, `.` or `›` (a fixed-width panel has no room to spare). */
+function breakable(name: string) {
+  return name.split(/(?<=[_.›])/).map((part, i) => (
+    <span key={i}>
+      {part}
+      <wbr />
+    </span>
+  ));
+}
+
 function crumbs(path: string): string {
   const parts = (path.match(/^[A-Za-z_]\w*|\.[A-Za-z_]\w*|\[[^\]]+\]/g) ?? [path]).map((p) =>
     p.replace(/^\./, "").replace(/^\[\s*(['"]?)(.*)\1\s*\]$/, "$2"),
@@ -196,18 +198,19 @@ function crumbs(path: string): string {
 
 type Row = { path: string; value: VarValue | null | undefined };
 
-function Group({ title, rows, label }: { title: string; rows: Row[]; label: (path: string) => string }) {
+function Group({ id, title, rows, label }: { id: string; title: string; rows: Row[]; label: (path: string) => string }) {
+  const [open, toggle] = useFold(id);
   if (!rows.length) return null;
   return (
     <>
-      <h4 className="var-group">
-        {title} <span className="muted">{rows.length}</span>
-      </h4>
-      <div className="var-table">
-        {rows.map((r) => (
-          <VarRow key={r.path} label={label(r.path)} path={r.path} value={r.value} />
-        ))}
-      </div>
+      <SectionHead title={title} n={rows.length} open={open} onToggle={toggle} />
+      {open && (
+        <div className="var-table">
+          {rows.map((r) => (
+            <VarRow key={r.path} label={label(r.path)} path={r.path} value={r.value} />
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -294,15 +297,15 @@ export function VarsPanel() {
         </button>
       )}
 
-      <Group title="固定" rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
+      <Group id="pins" title="收藏" rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
       {found && (
         <>
-          <Group title="深入查找" rows={found} label={crumbs} />
+          <Group id="found" title="深入查找" rows={found} label={crumbs} />
           {!found.length && <p className="muted">没有找到</p>}
         </>
       )}
-      <Group title="存档变量" rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
-      <Group title="跨存档" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
+      <Group id="saved" title="存档变量" rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
+      <Group id="persistent" title="跨存档" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
       {q && !shown.length && !found && <p className="muted">没有匹配的变量</p>}
     </div>
   );

@@ -14,7 +14,7 @@ function SceneFrameImpl({ data }: NodeProps<FrameNode>) {
     >
       <div className={`scene-title ${far ? "far" : ""}`}>
         {data.title}
-        {!far && <span className="muted"> · {data.count} 段</span>}
+        {!far && <span className="muted"> · {data.count}</span>}
       </div>
     </div>
   );

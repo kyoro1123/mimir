@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api, type GameEntry, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
 import { layoutGraph, type Group, type Positions } from "./layout";
 
-export type Panel = "favorites" | "vars";
+export type Panel = "scenes" | "vars";
 export type Link = { from: string; to: string };
 
 type State = {
@@ -58,6 +58,8 @@ type State = {
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
   selectEdge: (edge: Link | null) => void;
+  /** A connection clicked on a canvas: its scene opens in the drawer, the connection lit; again, unlit. */
+  pickEdge: (edge: Link) => void;
   focus: (key: string) => void;
   setFollow: (on: boolean) => void;
   notify: (text: string, level?: "error" | "info") => void;
@@ -97,7 +99,7 @@ export const useStore = create<State>((set, get) => ({
   evals: {},
   varValues: {},
   varTick: 0,
-  panel: (["favorites", "vars"] as const).find((p) => p === localStorage.getItem("mimir.panel")) ?? null,
+  panel: (["scenes", "vars"] as const).find((p) => p === localStorage.getItem("mimir.panel")) ?? null,
   view: "global",
   history: [],
   hIndex: -1,
@@ -125,12 +127,19 @@ export const useStore = create<State>((set, get) => ({
     for (const n of g.nodes) nodes[n.key] = n;
     const { positions, groups } = await layoutGraph(g.nodes, g.groups);
     if (gen !== loadGeneration) return;
+    // A new build of the story may have lost what was picked or kept in history.
+    const { selected, edge, history, hIndex } = get();
+    const kept = history.filter((k) => nodes[k]);
     set({
       loading: false,
       version: g.version,
       nodes,
       positions,
       groups,
+      selected: selected && nodes[selected] ? selected : null,
+      edge: edge && nodes[edge.from] && nodes[edge.to] ? edge : null,
+      history: kept,
+      hIndex: history.slice(0, hIndex + 1).filter((k) => nodes[k]).length - 1,
       visited: new Set(g.visited),
       favorites: g.favorites,
       pins: g.watch,
@@ -140,8 +149,11 @@ export const useStore = create<State>((set, get) => ({
   },
 
   jumpTo: async (key) => {
+    if (!get().status.connected) return; // as the drawer's disabled button: nothing to jump in
     try {
       await api.jump(key);
+      // Jumping is going to play there: follow the game from it again.
+      set({ selected: null, edge: null, follow: true });
     } catch (e) {
       get().notify(`跳转失败：${(e as Error).message}`, "error");
     }
@@ -161,7 +173,8 @@ export const useStore = create<State>((set, get) => ({
         break;
       }
       case "pos":
-        set((s) => ({ status: { ...s.status, current: m.key }, varTick: s.varTick + 1 }));
+        // A connection lit from the game's own node goes out with it, unless something is picked.
+        set((s) => ({ status: { ...s.status, current: m.key }, varTick: s.varTick + 1, edge: s.selected ? s.edge : null }));
         break;
       case "visited":
         set((s) => {
@@ -208,7 +221,7 @@ export const useStore = create<State>((set, get) => ({
     const pins = get().pins;
     const next = pins.includes(path) ? pins.filter((p) => p !== path) : [...pins, path];
     set({ pins: next });
-    api.setList("watch", next).catch((e) => get().notify(`固定列表保存失败：${(e as Error).message}`, "error"));
+    api.setList("watch", next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
   },
 
   setUnlock: (on) => {
@@ -255,19 +268,27 @@ export const useStore = create<State>((set, get) => ({
     const { history, hIndex, nodes } = get();
     const key = history[hIndex + delta];
     if (!key || !nodes[key]) return;
-    set({ hIndex: hIndex + delta, selected: key, edge: null });
+    set({ hIndex: hIndex + delta, selected: key, edge: null, follow: false });
     get().focus(key);
   },
 
   setView: (view) => set({ view }),
   setDepth: (depth) => set({ depth }),
 
+  // Picking a node is looking somewhere else than the game: following pauses,
+  // so the next line the game plays does not pull the view away. 「当前」 resumes it.
   select: (key) =>
     set((s) => {
-      if (!key || key === s.history[s.hIndex]) return { selected: key, edge: null };
+      if (!key) return { selected: null, edge: null };
+      if (key === s.history[s.hIndex]) return { selected: key, edge: null, follow: false };
       const history = [...s.history.slice(0, s.hIndex + 1), key].slice(-200);
-      return { selected: key, edge: null, history, hIndex: history.length - 1 };
+      return { selected: key, edge: null, follow: false, history, hIndex: history.length - 1 };
     }),
+  pickEdge: (e) => {
+    if (get().edge?.from === e.from && get().edge?.to === e.to) return set({ edge: null });
+    get().select(e.from);
+    set({ edge: e });
+  },
   selectEdge: (edge) => set({ edge }),
   setInsets: (insets) => set({ insets }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),

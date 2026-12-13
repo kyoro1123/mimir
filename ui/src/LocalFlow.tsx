@@ -1,6 +1,10 @@
-// Local sheet: the node in focus (selected, else the game's current node)
-// with `depth` hops of what leads to it and where it leads, laid out top to
-// bottom so the branches around it read in one direction.
+// Local sheet: the node in focus (selected, else where the game is) with
+// `depth` hops of what leads to it and where it leads, laid out top to bottom
+// so the branches around it read in one direction.
+//
+// The game moving on inside the sheet does not redraw it: the current node
+// just lights up where it is. Only once the game leaves the sheet (or 「当前」
+// asks for it) does the sheet redraw around where the game is.
 
 import { useEffect, useMemo, useState } from "react";
 import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
@@ -19,14 +23,23 @@ export function LocalFlow() {
   const depth = useStore((s) => s.depth);
   const select = useStore((s) => s.select);
   const edge = useStore((s) => s.edge);
-  const selectEdge = useStore((s) => s.selectEdge);
+  const pickEdge = useStore((s) => s.pickEdge);
   const insets = useStore((s) => s.insets);
   // The sheet is already centred on the selected node: only a picked connection lights up here.
   const lit = useHighlight(nodes, null, edge);
   const hues = useHues();
   const jumpTo = useStore((s) => s.jumpTo);
-  const focus = selected ?? current;
+  const focusTick = useStore((s) => s.focusTick);
+  const focusKey = useStore((s) => s.focusKey);
   const [local, setLocal] = useState<Local | null>(null);
+  const [anchor, setAnchor] = useState(current);
+  useEffect(() => {
+    if (current && !local?.keys.includes(current)) setAnchor(current);
+  }, [current, local]);
+  useEffect(() => {
+    if (focusKey) setAnchor(focusKey);
+  }, [focusTick, focusKey]);
+  const focus = selected ?? anchor;
   const rf = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
@@ -107,7 +120,7 @@ export function LocalFlow() {
       nodeTypes={nodeTypes}
       onNodeClick={(_, n) => select(n.id)}
       onNodeDoubleClick={(_, n) => void jumpTo(n.id)}
-      onEdgeClick={(_, e) => selectEdge({ from: e.source, to: e.target })}
+      onEdgeClick={(_, e) => pickEdge({ from: e.source, to: e.target })}
       nodesConnectable={false}
       nodesDraggable={false}
       zoomOnDoubleClick={false}

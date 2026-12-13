@@ -122,7 +122,7 @@ export function Flow() {
 
   const edge = useStore((s) => s.edge);
   const insets = useStore((s) => s.insets);
-  const selectEdge = useStore((s) => s.selectEdge);
+  const pickEdge = useStore((s) => s.pickEdge);
   const dist = useMemo(() => hops(nodes, current, NEAR_HOPS + 1), [nodes, current]);
   const lit = useHighlight(nodes, selected, edge);
   const hues = useHues();
@@ -178,6 +178,15 @@ export function Flow() {
   // spanning it say little while making every pan and pointer move crawl.
   const longEdge = (width || innerWidth) / COMPACT_BELOW;
 
+  // Zooming out stops once the whole story fits the window, however big it is.
+  const minZoom = useMemo(() => {
+    const ps = Object.values(positions ?? {});
+    if (!ps.length) return 0.05;
+    const w = Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x)) + NODE_W;
+    const h = Math.max(...ps.map((p) => p.y)) - Math.min(...ps.map((p) => p.y)) + NODE_H;
+    return Math.min(0.05, (0.8 * (width || innerWidth)) / w, (0.8 * (height || innerHeight)) / h);
+  }, [positions, width, height]);
+
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
     for (const n of Object.values(nodes)) {
@@ -187,9 +196,8 @@ export function Flow() {
         const a = positions?.[n.key];
         const b = positions?.[e.to];
         if (!on && a && b && Math.hypot(b.x - a.x, b.y - a.y) > longEdge) return;
-        // Words only on the connection asked about (a picked one, or the ways out of
-        // where the game is): a selected node's many edges would stack their labels.
-        const told = edge ? edge.from === n.key && edge.to === e.to : !lit && n.key === current;
+        // Words only on the one line clicked: labels on many lines at once pile up.
+        const told = edge !== null && edge.from === n.key && edge.to === e.to;
         const far = lit
           ? !on
           : current !== null &&
@@ -226,34 +234,73 @@ export function Flow() {
     [positions, rf, insets],
   );
 
-  // Follow the game: center whenever the current node changes.
+  // Bring a node into view, moving only if it is not already in the clear part
+  // of the canvas: a map that shifts on every step is hard to read. Asked for
+  // (search, the panel, the drawer...), it is also brought close enough to show
+  // its picture; following the game never changes the zoom the user chose.
+  const reveal = useCallback(
+    (key: string, asked: boolean) => {
+      const p = positions?.[key];
+      if (!p) return;
+      const { x, y, zoom } = rf.getViewport();
+      const left = p.x * zoom + x;
+      const top = p.y * zoom + y;
+      const m = 24;
+      const inside =
+        left >= insets.left + m &&
+        left + NODE_W * zoom <= width - insets.right - m &&
+        top >= m &&
+        top + NODE_H * zoom <= height - m;
+      if (!inside || (asked && zoom < COMPACT_BELOW)) centerOn(key);
+    },
+    [positions, rf, insets, width, height, centerOn],
+  );
+
+  // Follow the game: its node comes into view when it moves on.
   const lastCentered = useRef<string | null>(null);
   useEffect(() => {
     if (!follow || !current || !positions) return;
     if (lastCentered.current === current) return;
     lastCentered.current = current;
-    centerOn(current);
-  }, [follow, current, positions, centerOn]);
+    reveal(current, false);
+  }, [follow, current, positions, reveal]);
 
   // Re-arm when follow is turned back on.
   useEffect(() => {
     if (follow) lastCentered.current = null;
   }, [follow]);
 
-  // Keep the node in focus in the middle whenever the clear part of the canvas
-  // changes (mounting, a resize, a panel or the details opening or closing).
-  useEffect(() => {
-    const k = useStore.getState().selected ?? useStore.getState().status.current;
-    if (width && k) centerOn(k);
-  }, [width, height, centerOn]);
 
-  // Explicit focus requests (drawer links, "locate" button).
+  // Focus requests from outside the canvas (search, the scenes panel, the
+  // drawer, back / forward, 「当前」): the node comes into view.
   // Only on a new request: a panel opening must not pull the view back to an old one.
   const centerRef = useRef(centerOn);
   centerRef.current = centerOn;
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
   useEffect(() => {
-    if (focusKey) centerRef.current(focusKey);
+    if (focusKey) revealRef.current(focusKey, true);
   }, [focusTick, focusKey]);
+
+  // On mounting, the node in focus in the middle. After that, when the clear
+  // part of the canvas moves (a panel opens or closes, the window resizes),
+  // the view moves with it: what was in the middle stays there, and a view the
+  // user panned somewhere is not pulled back to the node.
+  const midX = (insets.left + width - insets.right) / 2;
+  const midY = height / 2;
+  const lastMid = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!width) return;
+    const last = lastMid.current;
+    lastMid.current = { x: midX, y: midY };
+    if (!last) {
+      const k = useStore.getState().selected ?? useStore.getState().status.current;
+      if (k) centerRef.current(k);
+    } else if (last.x !== midX || last.y !== midY) {
+      const v = rf.getViewport();
+      void rf.setViewport({ ...v, x: v.x + midX - last.x, y: v.y + midY - last.y }, { duration: 200 });
+    }
+  }, [midX, midY, width, rf]);
 
   const onNodeClick: NodeMouseHandler<CardNode | FrameNode> = useCallback(
     (_, n) => select(n.type === "card" ? n.id : null),
@@ -275,7 +322,7 @@ export function Flow() {
       nodeTypes={nodeTypes}
       onNodeClick={onNodeClick}
       onNodeDoubleClick={onNodeDoubleClick}
-      onEdgeClick={(_, e) => selectEdge({ from: e.source, to: e.target })}
+      onEdgeClick={(_, e) => pickEdge({ from: e.source, to: e.target })}
       onPaneClick={() => select(null)}
       onMoveStart={(event) => {
         // A user pan/zoom (event is set) pauses follow mode.
@@ -285,7 +332,7 @@ export function Flow() {
       nodesDraggable={false}
       zoomOnDoubleClick={false}
       onlyRenderVisibleElements
-      minZoom={0.05}
+      minZoom={minZoom}
       maxZoom={2}
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       fitView={!current}
@@ -296,11 +343,13 @@ export function Flow() {
       <MiniMap
         pannable
         zoomable
-        style={{ width: 200, height: 140, marginRight: insets.right + 12 }}
+        style={{ width: 240, height: 170, marginRight: insets.right + 12 }}
         nodeClassName={(n) => {
           if (n.type === "scene") return "mm-scene";
           const d = n.data as unknown as { current: boolean; visited: boolean };
-          return d.current ? "mm-current" : d.visited ? "mm-visited" : "mm-node";
+          if (d.current) return "mm-current";
+          if (n.selected) return "mm-selected";
+          return d.visited ? "mm-visited" : "mm-node";
         }}
       />
     </ReactFlow>

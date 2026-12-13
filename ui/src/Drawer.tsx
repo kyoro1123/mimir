@@ -5,7 +5,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, type Beat, type Impact, type NodeDetail, type OutEdge, type Step } from "./api";
-import { ChevronDown, ChevronRight, CornerDownRight, Play, RectangleHorizontal, Star, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CodeXml,
+  CornerDownRight,
+  History,
+  LocateFixed,
+  LockOpen,
+  MessageSquare,
+  Play,
+  RectangleHorizontal,
+  Star,
+} from "lucide-react";
+import { Count } from "./Count";
 import { RE_ASSIGN } from "./core/graph";
 import { Code } from "./Code";
 import { plain } from "./Flow";
@@ -38,7 +52,7 @@ function Conditions({ conds }: { conds: string[] }) {
   return (
     <div className="conds">
       <button className="fold" onClick={() => setOpen((o) => !o)}>
-        {conds.length} 个条件
+        <Count icon={CodeXml} n={conds.length} />
         <Chevron size={12} />
       </button>
       {open &&
@@ -66,10 +80,14 @@ function Way({ e, state }: { e: OutEdge; state: State }) {
       {picks.length > 0 && (
         <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `${s.text} 界面` : plain(s.text!))).join(" → ")}</span>
       )}
-      {e.kind === "learned" && <span className="muted">玩到过</span>}
+      {e.kind === "learned" && (
+        <span className="muted" data-tip="玩到过">
+          <History size={12} />
+        </span>
+      )}
       {unlockable && (
-        <button className="link" onClick={() => setUnlock(true)}>
-          解锁
+        <button className="link" onClick={() => setUnlock(true)} data-tip="解锁">
+          <LockOpen size={12} />
         </button>
       )}
       <Conditions conds={conds} />
@@ -153,7 +171,7 @@ function Choices({ beat }: { beat: MenuBeat }) {
         <div key={i} className="choice">
           <div className="choice-head">
             <span className="choice-text">{it.text ? plain(it.text) : "默认"}</span>
-            {it.lines > 0 && <span className="muted">{it.lines} 句</span>}
+            {it.lines > 0 && <Count icon={MessageSquare} n={it.lines} />}
           </div>
           {(it.effects.length > 0 || it.cond) && (
             <div className="choice-body">
@@ -175,13 +193,16 @@ function Choices({ beat }: { beat: MenuBeat }) {
   );
 }
 
+// Pictures and lines open the same way: a first few, and a chevron in the heading for the rest.
+const IMAGES_SHOWN = 9;
+const LINES_SHOWN = 5;
+
 export function Drawer() {
   const selected = useStore((s) => s.selected);
   const nodes = useStore((s) => s.nodes);
   const current = useStore((s) => s.status.current);
   const connected = useStore((s) => s.status.connected);
   const varTick = useStore((s) => s.varTick);
-  const select = useStore((s) => s.select);
   const jumpTo = useStore((s) => s.jumpTo);
   const favorites = useStore((s) => s.favorites);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
@@ -193,17 +214,26 @@ export function Drawer() {
   const [showLines, setShowLines] = useState(false);
   const [allImages, setAllImages] = useState(false);
 
+  // The drawer stays open: it shows the picked node, else where the game is. The
+  // old node stays until the new one is read, so it never flashes empty.
+  const want = selected ?? current;
   useEffect(() => {
-    setDetail(null);
-    setShowLines(false);
-    setAllImages(false);
-    if (!selected) return;
+    if (!want) return setDetail(null);
     let alive = true;
-    api.node(selected).then((d) => alive && setDetail(d)).catch(() => {});
+    api
+      .node(want)
+      .then((d) => {
+        if (!alive) return;
+        setDetail(d);
+        setShowLines(false);
+        setAllImages(false);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [selected]);
+  }, [want]);
+  const key = detail?.key;
 
   const byLabel = useMemo(() => {
     const m: Record<string, string> = {};
@@ -211,7 +241,7 @@ export function Drawer() {
     return m;
   }, [nodes]);
 
-  const node = selected ? nodes[selected] : undefined;
+  const node = key ? nodes[key] : undefined;
   const routes = (node?.out ?? []).filter((e) => e.to && nodes[e.to]);
   const dests = new Map<string, OutEdge[]>();
   for (const e of routes) dests.set(e.to!, [...(dests.get(e.to!) ?? []), e]);
@@ -233,7 +263,12 @@ export function Drawer() {
     if (pathKey) void fetchVars(pathKey.split("\n"));
   }, [connected, exprKey, pathKey, varTick, fetchEvals, fetchVars]);
 
-  if (!selected || !node) return null;
+  if (!key || !node)
+    return (
+      <aside className="drawer glass">
+        <p className="drawer-empty muted">未选择节点</p>
+      </aside>
+    );
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
   const images = node.media.filter((m) => m.kind === "image");
   // Where it leads, split by whether the way is open now: the heading says it once.
@@ -243,109 +278,111 @@ export function Drawer() {
     const states = ways.map((e) => wayState(e, evals, unlock));
     (states.every((s) => s === "blocked") ? blocked : reachable).push([to, ways, states]);
   }
-  const starred = favorites.includes(selected);
+  const starred = favorites.includes(key);
   const cover = node.cover?.kind === "image" ? node.cover.file : null;
   const tools = (
     <div className="drawer-tools">
-      <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(selected)}>
+      <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(key)}>
         <Star size={16} fill={starred ? "currentColor" : "none"} />
-      </button>
-      <button className="icon" onClick={() => select(null)}>
-        <X size={16} />
       </button>
     </div>
   );
 
   return (
     <aside className="drawer glass">
-      {/* The scene's picture is its poster: name and the way in sit on it. */}
-      <header className={`drawer-head ${cover ? "hero" : ""}`}>
-        {cover && <Thumb className="hero-img" file={cover} width={760} />}
-        {cover && tools}
-        <div className="head-row">
-          <div className="head-text">
-            <div className="drawer-title">{node.title}</div>
-            <div className="head-meta">
-              {[node.lines ? `${node.lines} 句` : "", selected === current ? "当前" : ""].filter(Boolean).join(" · ")}
+      {/* A new node fades in over the glass: brief, and only opacity, so it is cheap. */}
+      <div key={key} className="drawer-body">
+        {/* The scene's picture is its poster: name and the way in sit on it. */}
+        <header className={`drawer-head ${cover ? "hero" : ""}`}>
+          {cover && <Thumb className="hero-img" file={cover} width={760} />}
+          {cover && tools}
+          <div className="head-row">
+            <div className="head-text">
+              <div className="drawer-title">{node.title}</div>
+              <div className="head-meta">
+                {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} />}
+                {key === current && <LocateFixed size={12} className="here" />}
+              </div>
             </div>
+            <button className="primary jump" disabled={!connected} onClick={() => void jumpTo(key)} data-tip="跳转">
+              <Play size={14} fill="currentColor" />
+            </button>
+            {!cover && tools}
           </div>
-          <button className="primary" disabled={!connected} onClick={() => void jumpTo(selected)}>
-            <Play size={14} fill="currentColor" />
-            跳转
-          </button>
-          {!cover && tools}
-        </div>
-      </header>
+        </header>
 
-      <div className="drawer-scroll">
-        {(reachable.length > 0 || dynamic.length > 0) && (
-          <section>
-            <h4>去向</h4>
-            {reachable.map(([to, ways, states]) => (
-              <Destination key={to} from={selected} to={to} ways={ways} states={states} />
-            ))}
-            {dynamic.map((x, i) => (
-              <DynamicRoute key={i} expr={x} byLabel={byLabel} />
-            ))}
-          </section>
-        )}
-
-        {blocked.length > 0 && (
-          <section className="blocked">
-            <h4>条件未满足</h4>
-            {blocked.map(([to, ways, states]) => (
-              <Destination key={to} from={selected} to={to} ways={ways} states={states} />
-            ))}
-          </section>
-        )}
-
-        {choices.length > 0 && (
-          <section>
-            <h4>选项</h4>
-            {choices.map((b, i) => (
-              <Choices key={i} beat={b} />
-            ))}
-          </section>
-        )}
-
-        {images.length > 1 && (
-          <section>
-            <h4>
-              <span>
-                画面 <span className="count">{images.length}</span>
-              </span>
-            </h4>
-            <div className="strip">
-              {(allImages || images.length <= 9 ? images : images.slice(0, 8)).map((m) => (
-                <Thumb key={m.file} file={m.file} width={160} />
+        <div className="drawer-scroll">
+          {(reachable.length > 0 || dynamic.length > 0) && (
+            <section>
+              <h4>去向</h4>
+              {reachable.map(([to, ways, states]) => (
+                <Destination key={to} from={key} to={to} ways={ways} states={states} />
               ))}
-              {!allImages && images.length > 9 && (
-                <button className="more" onClick={() => setAllImages(true)}>
-                  +{images.length - 8}
-                </button>
-              )}
-            </div>
-          </section>
-        )}
+              {dynamic.map((x, i) => (
+                <DynamicRoute key={i} expr={x} byLabel={byLabel} />
+              ))}
+            </section>
+          )}
 
-        {says.length > 0 && (
-          <section>
-            <h4>
-              <span>
-                台词 <span className="count">{says.length}</span>
-              </span>
-              <button className="link" onClick={() => setShowLines((v) => !v)}>
-                {showLines ? "收起" : "展开"}
-              </button>
-            </h4>
-            {(showLines ? says : says.slice(0, 5)).map((b, i) => (
-              <p key={i} className="say">
-                {b.who && <b>{b.who}：</b>}
-                {plain(b.what)}
-              </p>
-            ))}
-          </section>
-        )}
+          {blocked.length > 0 && (
+            <section className="blocked">
+              <h4>条件未满足</h4>
+              {blocked.map(([to, ways, states]) => (
+                <Destination key={to} from={key} to={to} ways={ways} states={states} />
+              ))}
+            </section>
+          )}
+
+          {choices.length > 0 && (
+            <section>
+              <h4>选项</h4>
+              {choices.map((b, i) => (
+                <Choices key={i} beat={b} />
+              ))}
+            </section>
+          )}
+
+          {images.length > 1 && (
+            <section>
+              <h4>
+                <span>
+                  画面 <span className="count">{images.length}</span>
+                </span>
+                {images.length > IMAGES_SHOWN && (
+                  <button className="icon fold-all" onClick={() => setAllImages((v) => !v)}>
+                    {allImages ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                )}
+              </h4>
+              <div className="strip">
+                {(allImages ? images : images.slice(0, IMAGES_SHOWN)).map((m) => (
+                  <Thumb key={m.file} file={m.file} width={160} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {says.length > 0 && (
+            <section>
+              <h4>
+                <span>
+                  台词 <span className="count">{says.length}</span>
+                </span>
+                {says.length > LINES_SHOWN && (
+                  <button className="icon fold-all" onClick={() => setShowLines((v) => !v)}>
+                    {showLines ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                )}
+              </h4>
+              {(showLines ? says : says.slice(0, LINES_SHOWN)).map((b, i) => (
+                <p key={i} className="say">
+                  {b.who && <b>{b.who}：</b>}
+                  {plain(b.what)}
+                </p>
+              ))}
+            </section>
+          )}
+        </div>
       </div>
     </aside>
   );

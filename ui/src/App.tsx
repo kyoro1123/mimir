@@ -2,13 +2,13 @@
 // opens the favorites or variables panel; the canvas, with its own view tools;
 // the selected node's details on the right.
 
-import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
-import { Braces, LocateFixed, Lock, LockOpen, Play, Star, type LucideIcon } from "lucide-react";
+import { Braces, Focus, GalleryVertical, LocateFixed, Lock, LockOpen, MapIcon, Play, type LucideIcon } from "lucide-react";
 import { api } from "./api";
 import { WindowControls } from "./desktop";
 import { Drawer } from "./Drawer";
-import { FavoritesPanel } from "./Favorites";
+import { ScenesPanel } from "./Scenes";
 import { Flow } from "./Flow";
 import { AddGame, GameMenu } from "./Games";
 import { LocalFlow } from "./LocalFlow";
@@ -60,10 +60,9 @@ function TopBar() {
           <button
             className={status.unlock ? "active" : ""}
             onClick={() => setUnlock(!status.unlock)}
-            data-tip="剧情菜单里锁住的选项也能选"
+            data-tip={status.unlock ? "选项已解锁" : "解锁选项：剧情菜单里锁住的选项也能选"}
           >
             {status.unlock ? <LockOpen size={14} /> : <Lock size={14} />}
-            {status.unlock ? "选项已解锁" : "解锁选项"}
           </button>
         )}
         {status.game && !status.connected && (
@@ -84,7 +83,7 @@ function TopBar() {
 }
 
 const PANELS: { id: Panel; icon: LucideIcon; title: string }[] = [
-  { id: "favorites", icon: Star, title: "收藏" },
+  { id: "scenes", icon: GalleryVertical, title: "场景" },
   { id: "vars", icon: Braces, title: "变量" },
 ];
 
@@ -123,18 +122,18 @@ function CanvasTools() {
   return (
     <div className="canvas-tools glass" style={{ left: left + 8 }}>
       <div className="segmented">
-        <button className={view === "global" ? "active" : ""} onClick={() => setView("global")}>
-          全局
+        <button className={view === "global" ? "active" : ""} onClick={() => setView("global")} data-tip="全局">
+          <MapIcon size={14} />
         </button>
-        <button className={view === "local" ? "active" : ""} onClick={() => setView("local")}>
-          局部
+        <button className={view === "local" ? "active" : ""} onClick={() => setView("local")} data-tip="局部">
+          <Focus size={14} />
         </button>
       </div>
       {view === "local" && (
         <div className="segmented" data-tip="前后几层">
           {[1, 2, 3].map((d) => (
             <button key={d} className={depth === d ? "active" : ""} onClick={() => setDepth(d)}>
-              {d} 层
+              {d}
             </button>
           ))}
         </div>
@@ -143,15 +142,14 @@ function CanvasTools() {
         <button
           className={follow ? "active" : ""}
           onClick={() => {
+            // Back to the game: nothing picked, the drawer and the view follow it again.
+            select(null);
             setFollow(true);
-            // In the local view the current node becomes the center.
-            if (view === "local") select(null);
             focus(current);
           }}
           data-tip={follow ? "正在跟随游戏" : "回到游戏所在的位置并跟随"}
         >
           <LocateFixed size={14} />
-          当前
         </button>
       )}
     </div>
@@ -161,6 +159,7 @@ function CanvasTools() {
 /** Widths of the floating rail (with its margin) and details panel; the CSS matches. */
 const RAIL = 60;
 const DRAWER = 380;
+const PANEL = 380; // the left panel: fixed, like the drawer
 
 function Toast() {
   const toast = useStore((s) => s.toast);
@@ -177,29 +176,11 @@ export function App() {
   const loadLibrary = useStore((s) => s.loadLibrary);
   const view = useStore((s) => s.view);
   const panel = useStore((s) => s.panel);
-  const drawerOpen = useStore((s) => s.selected !== null && s.nodes[s.selected] !== undefined);
   const setInsets = useStore((s) => s.setInsets);
-  const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem("mimir.panelWidth")) || 320);
-
-  // Drag the panel's edge: a wide variables table reads better.
-  const resizePanel = (e: ReactPointerEvent) => {
-    const x0 = e.clientX;
-    const w0 = panelWidth;
-    let w = w0;
-    const move = (m: PointerEvent) => setPanelWidth((w = Math.min(720, Math.max(240, w0 + m.clientX - x0))));
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      localStorage.setItem("mimir.panelWidth", String(w));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-
   // The panels float over the canvas: tell it what they cover, so it centers in the clear part.
   useEffect(() => {
-    setInsets({ left: positions ? RAIL + (panel ? panelWidth + 8 : 0) : 0, right: drawerOpen ? DRAWER + 8 : 0 });
-  }, [positions, panel, panelWidth, drawerOpen, setInsets]);
+    setInsets({ left: positions ? RAIL + (panel ? PANEL + 8 : 0) : 0, right: positions ? DRAWER + 8 : 0 });
+  }, [positions, panel, setInsets]);
 
   useEffect(() => {
     void load();
@@ -217,9 +198,8 @@ export function App() {
               <div className="canvas">{view === "global" ? <Flow /> : <LocalFlow />}</div>
               <Rail />
               {panel && (
-                <aside className="panel glass" style={{ width: panelWidth }}>
-                  {panel === "favorites" ? <FavoritesPanel /> : <VarsPanel />}
-                  <div className="panel-resize" onPointerDown={resizePanel} />
+                <aside className="panel glass">
+                  {panel === "scenes" ? <ScenesPanel /> : <VarsPanel />}
                 </aside>
               )}
               <CanvasTools />
@@ -242,7 +222,7 @@ export function App() {
             </div>
           )}
         </ReactFlowProvider>
-        <Drawer />
+        {positions && <Drawer />}
       </main>
       <Toast />
       <Tips />

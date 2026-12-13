@@ -11,22 +11,14 @@ export function NodeNav() {
   const canBack = useStore((s) => s.hIndex > 0);
   const canForward = useStore((s) => s.hIndex < s.history.length - 1);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
 
-  // Alt+←/→ and the mouse's back / forward buttons, like a browser.
+  // The mouse's back / forward buttons, like a browser.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) go(e.key === "ArrowLeft" ? -1 : 1);
-    };
     const onMouse = (e: MouseEvent) => {
       if (e.button === 3 || e.button === 4) go(e.button === 3 ? -1 : 1);
     };
-    window.addEventListener("keydown", onKey);
     window.addEventListener("mouseup", onMouse);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mouseup", onMouse);
-    };
+    return () => window.removeEventListener("mouseup", onMouse);
   }, [go]);
 
   const q = query.trim().toLowerCase();
@@ -42,10 +34,10 @@ export function NodeNav() {
 
   return (
     <div className="nav">
-      <button className="icon" disabled={!canBack} onClick={() => go(-1)} data-tip="后退（Alt+←）">
+      <button className="icon" disabled={!canBack} onClick={() => go(-1)} data-tip="后退">
         <ArrowLeft size={16} />
       </button>
-      <button className="icon" disabled={!canForward} onClick={() => go(1)} data-tip="前进（Alt+→）">
+      <button className="icon" disabled={!canForward} onClick={() => go(1)} data-tip="前进">
         <ArrowRight size={16} />
       </button>
       <div className="search-box">
@@ -53,23 +45,17 @@ export function NodeNav() {
           className="search-input"
           value={query}
           placeholder="搜索节点"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
+          onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setActive((i) => Math.min(i + 1, results.length - 1));
-            else if (e.key === "ArrowUp") setActive((i) => Math.max(i - 1, 0));
-            else if (e.key === "Enter" && results[active]) choose(results[active].key);
+            if (e.key === "Enter" && results[0]) choose(results[0].key);
             else if (e.key === "Escape") setQuery("");
           }}
         />
         {results.length > 0 && (
           <div className="dropdown">
-            {results.map((n, i) => (
+            {results.map((n) => (
               <button
                 key={n.key}
-                className={i === active ? "active" : ""}
                 onMouseDown={(e) => (e.preventDefault(), choose(n.key))}
               >
                 {n.title}
