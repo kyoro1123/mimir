@@ -25,7 +25,9 @@ Mimir 从已发布的 Ren'Py 游戏里读出剧情结构，画成流程图。游
 
 大游戏的地图会很大：右下角的小地图标出你在看的位置（蓝）和游戏所在的位置（琥珀）。
 
-<p align="center"><img src="docs/images/map.png" alt="全局流程图"></p>
+<p align="center"><img src="docs/images/map.png" alt="流程图"></p>
+
+<p align="center"><img src="docs/images/edge.png" alt="点一条线"></p>
 
 ### 局部图和跳转
 
@@ -39,18 +41,13 @@ Mimir 从已发布的 Ren'Py 游戏里读出剧情结构，画成流程图。游
 
 ### 场景详情和变量
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <p>场景详情列出能去哪些场景、要选什么、需要什么条件，条件现在是否满足（绿 / 红）。剧情菜单里每个选项改了哪些变量，这些变量在哪些场景被用到，也会列出来。</p>
-      <img src="docs/images/details.png" alt="场景详情">
-    </td>
-    <td width="50%" valign="top">
-      <p>变量面板可以查看和修改游戏变量，字典和对象可以展开。可以按名字过滤，也可以搜索变量里的内容（能搜游戏里的中文）。常看的变量可以收藏在顶部。</p>
-      <img src="docs/images/variables.png" alt="变量面板">
-    </td>
-  </tr>
-</table>
+场景详情列出能去哪些场景、要选什么、需要什么条件，条件现在是否满足（绿 / 红）。剧情菜单里每个选项改了哪些变量，这些变量在哪些场景被用到，也会列出来。
+
+<p align="center"><img src="docs/images/details.png" alt="场景详情"></p>
+
+变量面板可以查看和修改游戏变量，字典和对象可以展开。可以按名字过滤，也可以搜索变量里的内容（能搜游戏里的中文）。常看的变量可以收藏在顶部。
+
+<p align="center"><img src="docs/images/variables.png" alt="变量面板"></p>
 
 ### 场景面板
 
