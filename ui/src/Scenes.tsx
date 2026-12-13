@@ -3,8 +3,8 @@
 // family (when the names follow the story), or as the author wrote them (file,
 // then line), with a heading where a scene group starts. Story order reads like
 // a written walkthrough, one column of full-width cards: a choice heads its
-// branch, a thin rule marks where branches meet. The picture comes first, as on the canvas. A click opens a scene; one
-// picked elsewhere scrolls into view.
+// branch, a thin rule marks where branches meet. The picture comes first, as
+// on the canvas. A click opens a scene; one picked elsewhere scrolls into view.
 //
 // Only the cards on screen are drawn, so thousands of scenes cost the same as a few.
 
@@ -12,7 +12,8 @@ import { Ban, CornerLeftUp, MessageSquare, Split, Star } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { outline, scriptOrder, type OutlineRow } from "./core/order";
 import { Count } from "./Count";
-import { plain, useHues } from "./Flow";
+import { useHues } from "./canvas";
+import { plain } from "./text";
 import { SectionHead, useFold } from "./Section";
 import { shownOrder, useStore } from "./store";
 import { Thumb } from "./Thumb";
@@ -111,11 +112,7 @@ export function ScenesPanel() {
     return { items, tops, height: y };
   }, [nodes, favorites, all, favOpen, allOpen, card]);
 
-  // That scene moves to the middle of the list (the full list) when it changes
-  // anywhere else: the canvas, search, the drawer, the game moving on. A card
-  // clicked here stays under the pointer.
-  // Only a change of scene moves the list: not starring a card, not folding a section.
-  // Starring or unstarring changes the list above 「全部」: someone down in it
+  // Starring or unstarring changes the list above "All": someone down in it
   // keeps what they look at in place instead of seeing it slide away.
   const allAt = tops[items.findIndex((it) => "section" in it && it.section === "all")];
   const lastAllAt = useRef(allAt);
@@ -125,7 +122,10 @@ export function ScenesPanel() {
     if (box.current!.scrollTop > before) box.current!.scrollTop += allAt - before;
   }, [allAt]);
 
-  // A new order rearranges the whole list: the scene jumps back to the middle at once.
+  // The scene in view moves to the middle of the list when it changes anywhere
+  // else: the canvas, search, the drawer, the game moving on. A card clicked
+  // here stays under the pointer. Starring or folding moves nothing. A new
+  // order rearranges the whole list: the scene jumps back to the middle at once.
   const clickedHere = useRef(false);
   const lastShown = useRef<{ key: string | null; order: string } | null>(null);
   useEffect(() => {
@@ -247,7 +247,11 @@ function SceneCard({ k, style, onOpen }: { k: string; style: CSSProperties; onOp
           {n.lines > 0 && <Count icon={MessageSquare} n={n.lines} tip={t("count.lines", { n: n.lines })} />}
         </span>
       </button>
-      <button className={`icon scene-star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(k)}>
+      <button
+        className={`icon scene-star ${starred ? "on" : ""}`}
+        onClick={() => toggleFavorite(k)}
+        data-tip={t(starred ? "star.remove" : "star.add")}
+      >
         <Star size={14} fill={starred ? "currentColor" : "none"} />
       </button>
     </div>

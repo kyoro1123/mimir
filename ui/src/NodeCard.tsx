@@ -1,6 +1,8 @@
-import { memo } from "react";
+// A scene on the canvas: its picture, name and counts; from far away (below
+// COMPACT_BELOW) only its name, large.
+
+import { memo, type CSSProperties } from "react";
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
-import type { CSSProperties } from "react";
 import { Clapperboard, Flag, MessageSquare, Repeat, Split } from "lucide-react";
 import { Count } from "./Count";
 import type { StoryNode } from "./api";
@@ -41,7 +43,6 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
     current ? "current" : "",
     visited ? "visited" : "unvisited",
     dim ? "dim" : "",
-    node.root === "orphan" ? "orphan" : "",
   ].join(" ");
 
   return (
@@ -62,8 +63,16 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
                 />
               </span>
             )}
-            {node.loop && <Repeat size={12} />}
-            {node.root === "start" && <Flag size={12} />}
+            {node.loop && (
+              <span data-tip={t("card.loop")}>
+                <Repeat size={12} />
+              </span>
+            )}
+            {node.root === "start" && (
+              <span data-tip={t("card.start")}>
+                <Flag size={12} />
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import type { GameEntry, LiveMsg, NodeDetail, Story, StoryNode, VarChild, VarValue } from "../api";
+import { NO_STATUS, type GameEntry, type LiveMsg, type NodeDetail, type Story, type StoryNode, type VarChild, type VarValue } from "../api";
 import type { Node } from "./graph";
 import { Library } from "./library";
 import { Project } from "./project";
@@ -30,12 +30,7 @@ const library = Library.load().then(async (lib) => {
 });
 
 function statusMsg(): LiveMsg {
-  return (
-    session?.statusMsg() ?? {
-      type: "status", game: null, connected: false, status: "waiting", current: null, mainMenu: false,
-      unlock: false,
-    }
-  );
+  return session?.statusMsg() ?? { type: "status", ...NO_STATUS };
 }
 
 function need(): GameSession {

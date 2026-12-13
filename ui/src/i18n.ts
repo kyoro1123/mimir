@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { en } from "./locales/en";
 import { zh } from "./locales/zh";
 
-export type Lang = "en" | "zh";
+type Lang = "en" | "zh";
 export type Key = keyof typeof en;
 /** A text that changes with a count: Intl.PluralRules picks the form from `n`. */
 type Plural = { one: string; other: string };

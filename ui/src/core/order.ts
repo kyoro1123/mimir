@@ -14,7 +14,8 @@ import { FLOW_KINDS } from "./graph";
 
 type Nodes = Record<string, StoryNode>;
 
-export type Order = "story" | "names" | "script";
+export const ORDERS = ["story", "names", "script"] as const;
+export type Order = (typeof ORDERS)[number];
 
 /** One row of the outline: a scene, a choice heading, or a scene listed further up. */
 export type OutlineRow =

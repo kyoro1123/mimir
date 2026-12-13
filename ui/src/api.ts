@@ -62,6 +62,9 @@ export type Status = {
   unlock: boolean;
 };
 
+/** Before a game is open. */
+export const NO_STATUS: Status = { game: null, connected: false, status: "waiting", current: null, mainMenu: false, unlock: false };
+
 /** The open game's story, once exported; with what the player has kept of it. */
 export type Story = {
   /** The game's own version string. */

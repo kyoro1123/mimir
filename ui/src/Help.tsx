@@ -2,7 +2,7 @@
 // mean, and what the mouse does where nothing on screen says so.
 
 import { CircleHelp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { usePopover } from "./hooks";
 import { useT, type Key } from "./i18n";
 
 /** A small card in the canvas's colours: amber, blue, faded. */
@@ -22,14 +22,7 @@ const MOUSE: Key[] = ["help.click", "help.doubleClick", "help.clickLine", "help.
 
 export function Help() {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => !ref.current!.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
   return (
     <div className="help" ref={ref}>
       <button className={`icon ${open ? "active" : ""}`} onClick={() => setOpen((o) => !o)} data-tip={t("help")}>

@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import { api, type GameEntry, type LiveMsg, type SceneGroup, type Status, type StoryNode, type VarValue } from "./api";
-import { mainLine, nameGroups, scriptOrder, storyOrder, type Order } from "./core/order";
-import { layoutGraph, type Group, type Layout, type Positions } from "./layout";
+import { api, NO_STATUS, type GameEntry, type LiveMsg, type SceneGroup, type Status, type StoryNode, type VarValue } from "./api";
+import { mainLine, nameGroups, ORDERS, scriptOrder, storyOrder, type Order } from "./core/order";
+import { layoutGraph, type Arrangement, type Group, type Layout, type Positions } from "./layout";
 import { t } from "./i18n";
 
 export type Panel = "scenes" | "vars";
@@ -58,7 +58,6 @@ type State = {
   follow: boolean;
   /** How much of the canvas the floating panels cover on each side, in pixels. */
   insets: { left: number; right: number };
-  setInsets: (insets: { left: number; right: number }) => void;
   /** Bumped to ask the canvas to center on `focusKey`. */
   focusTick: number;
   focusKey: string | null;
@@ -80,6 +79,9 @@ type State = {
   pickEdge: (edge: Link) => void;
   focus: (key: string) => void;
   setFollow: (on: boolean) => void;
+  /** Back to the game (「当前」): nothing picked, the views follow it again. */
+  followGame: () => void;
+  setInsets: (insets: { left: number; right: number }) => void;
   notify: (text: string, level?: "error" | "info") => void;
   toggleFavorite: (key: string) => void;
   togglePin: (path: string) => void;
@@ -103,11 +105,6 @@ type State = {
 export const shownOrder = (s: { order: Order; names: State["names"] }): Order =>
   s.order === "names" && !s.names ? "story" : s.order;
 
-/**
- * What an order asks of a layout: the sequence of the scenes, the frames, and
- * the main line kept straight (story order). Both canvases use it.
- */
-export type Arrangement = { sequence: string[]; frames: SceneGroup[]; straight: Set<string> | null };
 type Story = Pick<State, "nodes" | "sceneGroups" | "names">;
 
 // Per open story and order, worked out once: switching back and forth is
@@ -137,9 +134,12 @@ function layoutFor(o: Order, s: Story): Promise<Layout> {
   return layouts.get(o)!;
 }
 
-const ORDERS: Order[] = ["story", "names", "script"];
-
-const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, mainMenu: false, unlock: false };
+/** Nothing of a story: before one is read, and when another game opens. */
+const NO_STORY = {
+  version: null, nodes: {}, sceneGroups: [], names: null, positions: null, groups: [], visited: new Set<string>(),
+  favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1, focusKey: null,
+  relayout: false, pendingJump: null,
+} satisfies Partial<State>;
 
 // Each load() supersedes earlier ones: layout is async, and a slow load of the
 // previous game must not overwrite the one just opened.
@@ -168,7 +168,7 @@ export const useStore = create<State>((set, get) => ({
   history: [],
   hIndex: -1,
   depth: 3,
-  status: emptyStatus,
+  status: NO_STATUS,
   selected: null,
   edge: null,
   insets: { left: 0, right: 0 },
@@ -186,8 +186,7 @@ export const useStore = create<State>((set, get) => ({
     layouts = new Map();
     if (!g) {
       // No game open, or not exported yet: nothing to draw. (Status comes live.)
-      set({ loading: false, version: null, nodes: {}, sceneGroups: [], names: null, positions: null, groups: [],
-        visited: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
+      set({ ...NO_STORY, loading: false });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
@@ -196,8 +195,8 @@ export const useStore = create<State>((set, get) => ({
     const story = { nodes, sceneGroups: g.groups, names };
     const { positions, groups } = await layoutFor(shownOrder({ order: get().order, names }), story);
     if (gen !== loadGeneration) return;
-    // A new build of the story may have lost what was picked or kept in history.
-    const { selected, edge, history, hIndex } = get();
+    // A new build of the story may have lost what was picked, asked for or kept in history.
+    const { selected, edge, history, hIndex, focusKey } = get();
     const kept = history.filter((k) => nodes[k]);
     set({
       loading: false,
@@ -208,6 +207,7 @@ export const useStore = create<State>((set, get) => ({
       groups,
       selected: selected && nodes[selected] ? selected : null,
       edge: edge && nodes[edge.from] && nodes[edge.to] ? edge : null,
+      focusKey: focusKey && nodes[focusKey] ? focusKey : null,
       history: kept,
       hIndex: history.slice(0, hIndex + 1).filter((k) => nodes[k]).length - 1,
       visited: new Set(g.visited),
@@ -233,7 +233,8 @@ export const useStore = create<State>((set, get) => ({
   answerJump: (go) => {
     const key = get().pendingJump;
     set({ pendingJump: null });
-    if (!go || !key) return;
+    // The game gone meanwhile: nothing jumped, so the note is not read yet either.
+    if (!go || !key || !get().status.connected) return;
     localStorage.setItem("mimir.jumpNote", "read");
     void get().jumpTo(key);
   },
@@ -279,7 +280,7 @@ export const useStore = create<State>((set, get) => ({
       case "game":
         // Another game was opened (or the open one removed): drop the old graph,
         // so the canvas remounts and fits the new one.
-        set({ loading: true, positions: null, nodes: {}, groups: [], selected: null, edge: null, follow: true, history: [], hIndex: -1 });
+        set({ ...NO_STORY, loading: true, follow: true });
         void get().load();
         void get().loadLibrary();
         break;
@@ -386,6 +387,11 @@ export const useStore = create<State>((set, get) => ({
   setInsets: (insets) => set({ insets }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
+  followGame: () => {
+    const key = get().status.current;
+    set({ selected: null, edge: null, follow: true });
+    if (key) get().focus(key);
+  },
   // An error stays longer: it may say what to do next.
   notify: (text, level = "info") => {
     const id = Date.now();

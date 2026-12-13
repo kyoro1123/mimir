@@ -3,7 +3,7 @@
 // choices to pick) with whether it is open now, and the conditions behind it
 // folded away; then the content. Values are changed in the variables panel.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Beat, type Impact, type NodeDetail, type OutEdge, type Step } from "./api";
 import {
   ChevronDown,
@@ -22,7 +22,7 @@ import {
 import { Count } from "./Count";
 import { RE_ASSIGN } from "./core/graph";
 import { Code } from "./Code";
-import { plain } from "./Flow";
+import { plain } from "./text";
 import { useStore } from "./store";
 import { Thumb } from "./Thumb";
 import { useT } from "./i18n";
@@ -202,9 +202,29 @@ function Choices({ beat }: { beat: MenuBeat }) {
   );
 }
 
-// Pictures and lines open the same way: a first few, and a chevron in the heading for the rest.
-const IMAGES_SHOWN = 9;
-const LINES_SHOWN = 5;
+/**
+ * Pictures and lines open the same way: a first few, and a chevron in the
+ * heading for the rest. `open` is kept by the drawer: it folds again only for
+ * another scene, not when the same one is read again.
+ */
+function Fold<T>(p: { title: string; items: T[]; shown: number; open: boolean; setOpen: (o: boolean) => void; children: (items: T[]) => ReactNode }) {
+  const t = useT();
+  return (
+    <section>
+      <h4>
+        <span>
+          {p.title} <span className="count">{p.items.length}</span>
+        </span>
+        {p.items.length > p.shown && (
+          <button className="icon fold-all" onClick={() => p.setOpen(!p.open)} data-tip={t(p.open ? "drawer.fewer" : "drawer.more")}>
+            {p.open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        )}
+      </h4>
+      {p.children(p.open ? p.items : p.items.slice(0, p.shown))}
+    </section>
+  );
+}
 
 export function Drawer() {
   const t = useT();
@@ -221,7 +241,7 @@ export function Drawer() {
   const evals = useStore((s) => s.evals);
   const unlock = useStore((s) => s.status.unlock);
   const [detail, setDetail] = useState<NodeDetail | null>(null);
-  const [showLines, setShowLines] = useState(false);
+  const [allLines, setAllLines] = useState(false);
   const [allImages, setAllImages] = useState(false);
 
   // The drawer stays open: it shows the picked node, else where the game is. The
@@ -239,7 +259,7 @@ export function Drawer() {
       .then((d) => {
         if (!alive) return;
         setDetail(d);
-        if (shownKey.current !== d.key) (setShowLines(false), setAllImages(false));
+        if (shownKey.current !== d.key) (setAllLines(false), setAllImages(false));
         shownKey.current = d.key;
       })
       .catch(() => {});
@@ -299,7 +319,7 @@ export function Drawer() {
   const cover = node.cover?.kind === "image" ? node.cover.file : null;
   const tools = (
     <div className="drawer-tools">
-      <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(key)}>
+      <button className={`icon star ${starred ? "on" : ""}`} onClick={() => toggleFavorite(key)} data-tip={t(starred ? "star.remove" : "star.add")}>
         <Star size={16} fill={starred ? "currentColor" : "none"} />
       </button>
     </div>
@@ -360,44 +380,28 @@ export function Drawer() {
           )}
 
           {images.length > 1 && (
-            <section>
-              <h4>
-                <span>
-                  {t("drawer.images")} <span className="count">{images.length}</span>
-                </span>
-                {images.length > IMAGES_SHOWN && (
-                  <button className="icon fold-all" onClick={() => setAllImages((v) => !v)}>
-                    {allImages ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                )}
-              </h4>
-              <div className="strip">
-                {(allImages ? images : images.slice(0, IMAGES_SHOWN)).map((m) => (
-                  <Thumb key={m.file} file={m.file} width={160} />
-                ))}
-              </div>
-            </section>
+            <Fold title={t("drawer.images")} items={images} shown={9} open={allImages} setOpen={setAllImages}>
+              {(shown) => (
+                <div className="strip">
+                  {shown.map((m) => (
+                    <Thumb key={m.file} file={m.file} width={160} />
+                  ))}
+                </div>
+              )}
+            </Fold>
           )}
 
           {says.length > 0 && (
-            <section>
-              <h4>
-                <span>
-                  {t("drawer.lines")} <span className="count">{says.length}</span>
-                </span>
-                {says.length > LINES_SHOWN && (
-                  <button className="icon fold-all" onClick={() => setShowLines((v) => !v)}>
-                    {showLines ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                )}
-              </h4>
-              {(showLines ? says : says.slice(0, LINES_SHOWN)).map((b, i) => (
-                <p key={i} className="say">
-                  {b.who && <b>{b.who}：</b>}
-                  {plain(b.what)}
-                </p>
-              ))}
-            </section>
+            <Fold title={t("drawer.lines")} items={says} shown={5} open={allLines} setOpen={setAllLines}>
+              {(shown) =>
+                shown.map((b, i) => (
+                  <p key={i} className="say">
+                    {b.who && <b>{t("drawer.said", { who: b.who })}</b>}
+                    {plain(b.what)}
+                  </p>
+                ))
+              }
+            </Fold>
           )}
         </div>
       </div>

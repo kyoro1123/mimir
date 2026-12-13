@@ -19,7 +19,6 @@ import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { SceneGroup, StoryNode } from "./api";
 import { FLOW_KINDS as STORY_FLOW } from "./core/graph";
-import type { Arrangement } from "./store";
 
 export const NODE_W = 220;
 export const NODE_H = 168;
@@ -28,6 +27,11 @@ const GROUP_PAD_TOP = 44;
 export type Positions = Record<string, { x: number; y: number }>;
 export type Group = { id: string; title: string; x: number; y: number; w: number; h: number; keys: string[] };
 export type Layout = { positions: Positions; groups: Group[] };
+/**
+ * What an order of the scenes asks of a layout: the sequence of the scenes,
+ * the frames, and the main line kept straight (story order). Both canvases use it.
+ */
+export type Arrangement = { sequence: string[]; frames: SceneGroup[]; straight: Set<string> | null };
 
 /** Edges that shape the global layout: the story's flow and its annotations, not what was learned in play. */
 const LAYOUT_KINDS = new Set([...STORY_FLOW, "shared", "ref"]);

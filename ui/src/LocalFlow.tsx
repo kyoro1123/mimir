@@ -7,8 +7,8 @@
 // asks for it) does the sheet redraw around where the game is.
 
 import { useEffect, useMemo, useState } from "react";
-import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
-import { edgeLabel, nodeTypes, useHighlight, useHues } from "./Flow";
+import { Background, ReactFlow, useReactFlow, useViewportStore, type Edge } from "@xyflow/react";
+import { CANVAS, line, lineLabel, useFocusRequest, useHighlight, useHues } from "./canvas";
 import { layoutLocal, NODE_H, NODE_W, type Positions } from "./layout";
 import type { CardNode } from "./NodeCard";
 import { arrangementOf, shownOrder, useStore } from "./store";
@@ -27,29 +27,28 @@ export function LocalFlow() {
   const select = useStore((s) => s.select);
   const edge = useStore((s) => s.edge);
   const pickEdge = useStore((s) => s.pickEdge);
+  const selectEdge = useStore((s) => s.selectEdge);
+  const setFollow = useStore((s) => s.setFollow);
   const insets = useStore((s) => s.insets);
   // The sheet is already centred on the selected node: only a picked connection lights up here.
   const lit = useHighlight(nodes, null, edge);
   const hues = useHues();
   const jumpTo = useStore((s) => s.jumpTo);
-  const focusTick = useStore((s) => s.focusTick);
-  const focusKey = useStore((s) => s.focusKey);
   const [local, setLocal] = useState<Local | null>(null);
   const follow = useStore((s) => s.follow);
   const [anchor, setAnchor] = useState(current);
   useEffect(() => {
     if (follow && current && !local?.keys.includes(current)) setAnchor(current);
   }, [follow, current, local]);
-  useEffect(() => {
-    if (focusKey) setAnchor(focusKey);
-  }, [focusTick, focusKey]);
-  const focus = selected ?? anchor;
+  useFocusRequest(setAnchor);
+  // A scene of this story: whatever was picked, asked for or followed, first one that still is.
+  const focus = [selected, anchor, current].find((k) => k && nodes[k]) ?? null;
   const rf = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
 
   useEffect(() => {
-    if (!focus || !nodes[focus]) return setLocal(null);
+    if (!focus) return setLocal(null);
     let alive = true;
     const arranged = arrangementOf(order, useStore.getState());
     void layoutLocal(nodes, focus, depth, arranged).then((l) => alive && setLocal({ ...l, focus, depth }));
@@ -97,17 +96,11 @@ export function LocalFlow() {
         e.to && shown.has(e.to)
           ? [
               {
-                id: `${k}->${e.to}#${i}`,
-                source: k,
-                target: e.to,
-                type: "default",
+                ...line(k, e, i),
                 className: `e-${e.kind}${lit?.edge(k, e.to) ? " lit" : ""}`,
                 // Few edges here: every branch shows its choice or condition.
-                label: edgeLabel(e, 40),
+                label: lineLabel(e, 40),
                 style: lit && !lit.edge(k, e.to) ? { opacity: 0.1 } : undefined,
-                labelBgPadding: [8, 4] as [number, number],
-                labelBgBorderRadius: 10,
-                markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
               },
             ]
           : [],
@@ -120,19 +113,17 @@ export function LocalFlow() {
 
   return (
     <ReactFlow
+      {...CANVAS}
       nodes={rfNodes}
       edges={rfEdges}
-      nodeTypes={nodeTypes}
       onNodeClick={(_, n) => select(n.id)}
       onNodeDoubleClick={(_, n) => void jumpTo(n.id)}
       onEdgeClick={(_, e) => pickEdge({ from: e.source, to: e.target })}
-      nodesConnectable={false}
-      nodesDraggable={false}
-      zoomOnDoubleClick={false}
+      // Here a click on the background only puts out a lit line: clearing the pick would redraw the sheet.
+      onPaneClick={() => selectEdge(null)}
+      // As on the map: moving the sheet by hand is browsing, and following pauses.
+      onMoveStart={(event) => event && setFollow(false)}
       minZoom={0.1}
-      maxZoom={2}
-      proOptions={{ hideAttribution: true }}
-      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
     </ReactFlow>

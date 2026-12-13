@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { api } from "./api";
 import { useStore } from "./store";
 import { useT } from "./i18n";
+import { usePopover } from "./hooks";
 
 /** Path input + native folder picker; adds the game and opens it. */
 export function AddGame({ onDone }: { onDone?: () => void }) {
@@ -68,17 +69,10 @@ export function GameMenu() {
   const status = useStore((s) => s.status);
   const loadLibrary = useStore((s) => s.loadLibrary);
   const notify = useStore((s) => s.notify);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
+  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
+  // The list as it is now: a game may have been added or removed elsewhere.
   useEffect(() => {
-    if (!open) return;
-    void loadLibrary();
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    if (open) void loadLibrary();
   }, [open, loadLibrary]);
 
   const switchTo = async (root: string) => {

@@ -100,6 +100,9 @@ input, select { font: inherit; color: var(--text); }
 
 .main { position: relative; flex: 1; display: flex; min-height: 0; overflow: hidden; }
 .empty { margin: auto; color: var(--muted); }
+.crashed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
+.crashed p { margin: 0; }
+.crashed code { max-width: 640px; color: var(--muted); font-size: 12px; word-break: break-word; }
 /* Waiting on something: the words, and under them a thin bar sweeping across. */
 .loading { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .loading .small { order: 1; opacity: 0.8; } /* under the bar */
@@ -212,7 +215,7 @@ input, select { font: inherit; color: var(--text); }
 .mm-selected { fill: var(--accent); stroke: var(--accent); stroke-width: 7; }
 .mm-current { fill: var(--current); stroke: var(--current); stroke-width: 7; }
 
-/* ---------- floating panels (widths match RAIL and DRAWER in App.tsx) ---------- */
+/* ---------- floating panels (widths match PANEL_WIDTH in SidePanel.tsx and DRAWER_WIDTH in App.tsx) ---------- */
 .panel, .drawer { position: absolute; top: 8px; z-index: 5; border-radius: var(--r-lg); }
 .drawer { right: 8px; bottom: 8px; width: 380px; display: flex; flex-direction: column; overflow: hidden; }
 .panel { left: 8px; bottom: 8px; width: 380px; overflow: hidden; display: flex; flex-direction: column; }
@@ -297,11 +300,11 @@ button.fold-all { padding: 0 2px; color: var(--muted); }
 
 /* the first jump's note: over a dimmed window, in the middle */
 .scrim { position: fixed; inset: 0; z-index: 55; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
-.note { width: 420px; padding: 20px 22px 16px; border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 10px; }
-.note h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.note p { margin: 0; line-height: 1.6; }
-.note-scene { font-weight: 600; color: var(--accent); }
-.note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.dialog { width: 420px; padding: 20px 22px 16px; border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 10px; }
+.dialog h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.dialog p { margin: 0; line-height: 1.6; }
+.dialog-scene { font-weight: 600; color: var(--accent); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 /* help: the map's colours and lines, and what the mouse does */
 .help { position: relative; }

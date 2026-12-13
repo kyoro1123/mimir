@@ -1,21 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import {
-  Background,
-  MarkerType,
-  MiniMap,
-  ReactFlow,
-  useReactFlow,
-  useViewportStore,
-  type Edge,
-  type NodeMouseHandler,
-} from "@xyflow/react";
-import type { OutEdge, Step, StoryNode } from "./api";
-import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
-import { COMPACT_BELOW, NodeCard, type CardNode } from "./NodeCard";
-import { SceneFrame, type FrameNode } from "./SceneFrame";
-import { useStore, type Link } from "./store";
+// The whole map: every scene where the global layout put it, in its frame.
+// Follows the game, brings into view what is asked for elsewhere, and keeps
+// the scene in view where it was when the layout changes.
 
-export const nodeTypes = { card: NodeCard, scene: SceneFrame };
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Background, MiniMap, ReactFlow, useReactFlow, useViewportStore, type Edge, type NodeMouseHandler } from "@xyflow/react";
+import type { StoryNode } from "./api";
+import { CANVAS, HUES, line, lineLabel, useFocusRequest, useHighlight, useHues } from "./canvas";
+import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
+import { COMPACT_BELOW, type CardNode } from "./NodeCard";
+import type { FrameNode } from "./SceneFrame";
+import { useStore } from "./store";
+
 const NEAR_HOPS = 2;
 
 /** Hop distance from `start` over flow edges, both directions, up to `max`. */
@@ -48,63 +43,6 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   return dist;
 }
 
-/**
- * What stays lit while something is picked: a connection and its two ends, or
- * a node, its neighbours and the connections between them. null: nothing picked.
- */
-export function useHighlight(nodes: Record<string, StoryNode>, selected: string | null, edge: Link | null) {
-  return useMemo(() => {
-    if (edge) return { node: (k: string) => k === edge.from || k === edge.to, edge: (a: string, b: string) => a === edge.from && b === edge.to };
-    if (!selected || !nodes[selected]) return null;
-    const near = new Set([selected]);
-    for (const n of Object.values(nodes))
-      for (const e of n.out)
-        if (e.to && nodes[e.to]) {
-          if (n.key === selected) near.add(e.to);
-          if (e.to === selected) near.add(n.key);
-        }
-    return { node: (k: string) => near.has(k), edge: (a: string, b: string) => a === selected || b === selected };
-  }, [nodes, selected, edge]);
-}
-
-/** Scene groups take turns through these hues, like the branches of a mind map. */
-const HUES = [220, 160, 280, 30, 190, 340, 100, 250];
-
-/** Each node's scene group hue. */
-export function useHues(): Map<string, number> {
-  const groups = useStore((s) => s.groups);
-  return useMemo(() => new Map(groups.flatMap((g, i) => g.keys.map((k) => [k, HUES[i % HUES.length]] as const))), [groups]);
-}
-
-/** Text as the player reads it: without Ren'Py's text tags (`{w=0.5}`, `{b}…{/b}`); `{{` is a brace. */
-export function plain(s: string) {
-  return s.replace(/\{\{|\{[^{}]*\}/g, (m) => (m === "{{" ? "{" : ""));
-}
-
-function truncate(s: string, n: number) {
-  return s.length > n ? s.slice(0, n - 1) + "…" : s;
-}
-
-/** A call to one of the game's own functions: its name says little, the rule is in its body. */
-const GAME_CALL = /(?<![\w.])(?!(?:len|not|and|or|in|is)\b)[A-Za-z_]\w*\s*\(/;
-
-/** What an edge says on the canvas: each step's words, the choice the player
- *  makes or a condition that reads plainly. Conditions behind the game's own
- *  functions, and else branches, say nothing worth the room. */
-export function edgeLabel(e: OutEdge, max: number): string | undefined {
-  const steps: Step[] = e.steps?.length
-    ? e.steps
-    : e.kind === "condition"
-      ? [{ kind: "condition", text: null, cond: e.text === "else" ? null : e.text }]
-      : [{ kind: "choice", text: e.text, cond: null }];
-  const words = steps.flatMap((s) =>
-    s.kind === "condition" ? (s.cond && !GAME_CALL.test(s.cond) ? [s.cond] : []) : s.text ? [plain(s.text)] : [],
-  );
-  // Steps tell the first way; more ways to the same scene are left to the details.
-  const more = e.text?.includes(" / ") ? " / …" : "";
-  return words.length ? truncate(words.join(" → "), max - more.length) + more : undefined;
-}
-
 export function Flow() {
   const nodes = useStore((s) => s.nodes);
   const positions = useStore((s) => s.positions);
@@ -113,8 +51,6 @@ export function Flow() {
   const current = useStore((s) => s.status.current);
   const selected = useStore((s) => s.selected);
   const follow = useStore((s) => s.follow);
-  const focusTick = useStore((s) => s.focusTick);
-  const focusKey = useStore((s) => s.focusKey);
   const select = useStore((s) => s.select);
   const setFollow = useStore((s) => s.setFollow);
   const jumpTo = useStore((s) => s.jumpTo);
@@ -203,17 +139,11 @@ export function Flow() {
           : current !== null &&
             ((dist.get(n.key) ?? Infinity) > NEAR_HOPS || (dist.get(e.to) ?? Infinity) > NEAR_HOPS);
         out.push({
-          id: `${n.key}->${e.to}#${i}`,
-          source: n.key,
-          target: e.to,
-          type: "default",
+          ...line(n.key, e, i),
           // Faded lines are not worth a click: leaving them out of hit tests keeps pointer moves cheap.
           className: `e-${e.kind}${lit && on ? " lit" : ""}${far ? " far" : ""}`,
-          label: told ? edgeLabel(e, 48) : undefined,
-          labelBgPadding: [8, 4],
-          labelBgBorderRadius: 10,
+          label: told ? lineLabel(e, 48) : undefined,
           animated: n.key === current && (e.kind === "choice" || e.kind === "condition" || e.kind === "screen"),
-          markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
           style: far ? { opacity: lit ? 0.06 : 0.15 } : undefined,
         });
       });
@@ -298,16 +228,10 @@ export function Flow() {
   }, [follow]);
 
 
-  // Focus requests from outside the canvas (search, the scenes panel, the
-  // drawer, back / forward, 「当前」): the node comes into view.
-  // Only on a new request: a panel opening must not pull the view back to an old one.
+  // Focus requests from outside the canvas: the node comes into view.
   const centerRef = useRef(centerOn);
   centerRef.current = centerOn;
-  const revealRef = useRef(reveal);
-  revealRef.current = reveal;
-  useEffect(() => {
-    if (focusKey) revealRef.current(focusKey, true);
-  }, [focusTick, focusKey]);
+  useFocusRequest((key) => reveal(key, true));
 
   // On mounting, the node in focus in the middle. After that, when the clear
   // part of the canvas moves (a panel opens or closes, the window resizes),
@@ -344,9 +268,9 @@ export function Flow() {
 
   return (
     <ReactFlow
+      {...CANVAS}
       nodes={rfNodes}
       edges={rfEdges}
-      nodeTypes={nodeTypes}
       onNodeClick={onNodeClick}
       onNodeDoubleClick={onNodeDoubleClick}
       onEdgeClick={(_, e) => pickEdge({ from: e.source, to: e.target })}
@@ -355,16 +279,10 @@ export function Flow() {
         // A user pan/zoom (event is set) pauses follow mode.
         if (event) setFollow(false);
       }}
-      nodesConnectable={false}
-      nodesDraggable={false}
-      zoomOnDoubleClick={false}
       onlyRenderVisibleElements
       minZoom={minZoom}
-      maxZoom={2}
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       fitView={!current}
-      proOptions={{ hideAttribution: true }}
-      forceColorMode="dark"
     >
       <Background gap={32} size={1} />
       <MiniMap
