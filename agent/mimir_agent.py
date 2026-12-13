@@ -463,12 +463,28 @@ def _children(v):
     return []
 
 
+def _size(v):
+    """How many children `_children` would list, without building them."""
+    if isinstance(v, (dict, list, tuple, set, frozenset)):
+        return len(v)
+    if inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v):
+        return 0
+    d = getattr(v, "__dict__", None)
+    return sum(1 for k in d if not k.startswith("__")) if isinstance(d, dict) else 0
+
+
 def _info(v):
-    try:
-        r = repr(v)
-    except Exception:
-        r = "<%s>" % type(v).__name__
-    return {"repr": r if len(r) <= 200 else r[:199] + "...", "type": type(v).__name__, "size": len(_children(v))}
+    # Mimir shows a value with children as its type and size, so it is never
+    # repr'd whole: a big list would cost the game a pause on every scene.
+    n = _size(v)
+    if n:
+        r = "<%s: %d>" % (type(v).__name__, n)
+    else:
+        try:
+            r = repr(v)
+        except Exception:
+            r = "<%s>" % type(v).__name__
+    return {"repr": r if len(r) <= 200 else r[:199] + "...", "type": type(v).__name__, "size": n}
 
 
 def var_info(path):

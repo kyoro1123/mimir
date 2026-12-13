@@ -11,18 +11,12 @@ import {
 } from "@xyflow/react";
 import type { OutEdge, Step, StoryNode } from "./api";
 import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
-import { NodeCard, type CardNode } from "./NodeCard";
+import { COMPACT_BELOW, NodeCard, type CardNode } from "./NodeCard";
 import { SceneFrame, type FrameNode } from "./SceneFrame";
 import { useStore, type Link } from "./store";
 
 export const nodeTypes = { card: NodeCard, scene: SceneFrame };
 const NEAR_HOPS = 2;
-/**
- * Connections longer than this (canvas px) are drawn only when asked about:
- * picked, or leaving where the game is. A big story's map is tens of thousands
- * of px across, and lines spanning it say little and make the canvas crawl.
- */
-const LONG_EDGE = 4000;
 
 /** Hop distance from `start` over flow edges, both directions, up to `max`. */
 function hops(nodes: Record<string, StoryNode>, start: string | null, max: number): Map<string, number> {
@@ -175,6 +169,15 @@ export function Flow() {
     return [...frames, ...cards];
   }, [nodes, positions, groups, visited, current, selected, dist, lit, hues]);
 
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+
+  // A connection that cannot fit across the window at the farthest zoom still
+  // showing pictures is drawn only when asked about: picked, or leaving where
+  // the game is. A big story's map is tens of thousands of px across, and lines
+  // spanning it say little while making every pan and pointer move crawl.
+  const longEdge = (width || innerWidth) / COMPACT_BELOW;
+
   const rfEdges: Edge[] = useMemo(() => {
     const out: Edge[] = [];
     for (const n of Object.values(nodes)) {
@@ -183,7 +186,7 @@ export function Flow() {
         const on = lit ? lit.edge(n.key, e.to) : n.key === current;
         const a = positions?.[n.key];
         const b = positions?.[e.to];
-        if (!on && a && b && Math.hypot(b.x - a.x, b.y - a.y) > LONG_EDGE) return;
+        if (!on && a && b && Math.hypot(b.x - a.x, b.y - a.y) > longEdge) return;
         // Words only on the connection asked about (a picked one, or the ways out of
         // where the game is): a selected node's many edges would stack their labels.
         const told = edge ? edge.from === n.key && edge.to === e.to : !lit && n.key === current;
@@ -196,7 +199,8 @@ export function Flow() {
           source: n.key,
           target: e.to,
           type: "default",
-          className: `e-${e.kind}${lit && on ? " lit" : ""}`,
+          // Faded lines are not worth a click: leaving them out of hit tests keeps pointer moves cheap.
+          className: `e-${e.kind}${lit && on ? " lit" : ""}${far ? " far" : ""}`,
           label: told ? edgeLabel(e, 48) : undefined,
           labelBgPadding: [8, 4],
           labelBgBorderRadius: 10,
@@ -207,7 +211,7 @@ export function Flow() {
       });
     }
     return out;
-  }, [nodes, positions, current, dist, lit, edge]);
+  }, [nodes, positions, current, dist, lit, edge, longEdge]);
 
   // Center on a node with a short animation, keeping the user's zoom.
   const centerOn = useCallback(
@@ -238,8 +242,6 @@ export function Flow() {
 
   // Keep the node in focus in the middle whenever the clear part of the canvas
   // changes (mounting, a resize, a panel or the details opening or closing).
-  const width = useViewportStore((s) => s.width);
-  const height = useViewportStore((s) => s.height);
   useEffect(() => {
     const k = useStore.getState().selected ?? useStore.getState().status.current;
     if (width && k) centerOn(k);

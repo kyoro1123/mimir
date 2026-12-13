@@ -16,7 +16,7 @@ type CardData = {
 
 export type CardNode = Node<CardData, "card">;
 
-const COMPACT_BELOW = 0.5;
+export const COMPACT_BELOW = 0.5;
 
 function Cover({ node, hue }: { node: StoryNode; hue: number | null }) {
   const c = node.cover;

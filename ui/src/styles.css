@@ -164,6 +164,7 @@ input, select { font: inherit; color: var(--text); }
 .react-flow__edge-textbg { fill: var(--surface); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15)); }
 .react-flow__edge-text { fill: var(--text); font-size: 12px; }
 .react-flow__arrowhead polyline { stroke: var(--edge); fill: var(--edge); }
+.react-flow__edge.far, .react-flow__edge.far * { pointer-events: none; }
 .react-flow__edge.lit .react-flow__edge-path { stroke: rgba(255, 255, 255, 0.85); stroke-opacity: 1; stroke-width: 2; }
 
 .react-flow {
