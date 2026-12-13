@@ -2,7 +2,7 @@
 
 <h1 align="center">Mimir</h1>
 
-<p align="center">A story map and walkthrough helper for Ren'Py games</p>
+<p align="center"><b>See every branch of a Ren'Py game.</b></p>
 
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/kyoro1123/mimir?label=download" alt="Download"></a>
@@ -15,142 +15,95 @@
 
 <p align="center"><img src="docs/images/hero.png" alt="Mimir"></p>
 
-Mimir reads the story of a released Ren'Py game and draws it as a map: every scene, every choice, and where each one leads. While the game runs, it shows where you are, takes the game to any scene, and lets you read and change its variables. It is for players who want to see every branch. No source code needed.
+Which choice leads where? Why won't that route open? Which scenes did you miss?
 
-[Download](../../releases/latest): a portable Windows build, unzip and run.
+Mimir opens up the whole story of a Ren'Py game: every scene, every choice and where it leads, laid out as a map. Keep it beside the game while you play: it shows where you are, why a route is locked, and takes you straight to any scene. Works with released games, no source code needed.
 
-## Features
+<p align="center"><a href="../../releases/latest"><b>Download for Windows</b></a></p>
 
-### The map
-
-Each scene is a card with its picture, how many lines it has and how many choices. Scenes that belong together sit in one frame. Menu choices, conditions and screen buttons are different kinds of lines; scenes you have played are lit, including ones played before Mimir. Click a line to see the choice or the condition on it.
-
-A big game makes a big map: the minimap in the corner shows where you are looking (blue) and where the game is (amber). The local view shows one scene with 1–3 steps of what leads to it and where it leads.
-
-While you play, Mimir follows the game: the details show the current scene, and the map moves only when it goes off screen. Pick another scene and following pauses, so the game does not pull you away; the Locate button goes back to the game and follows again. The **?** in the top bar explains the colours, the lines and the mouse.
-
-### Read it like a walkthrough
+## Read the story like a walkthrough
 
 <p align="center"><img src="docs/images/walkthrough.png" alt="Story order"></p>
 
-The scenes panel on the left lists every scene as a picture card. The order, set from the canvas toolbar, applies to the map and the list alike:
+Scenes line up in the order you play them. Each choice is followed by the branch it opens, branches meet again where the story does, and bad endings are marked. On the map, the main line runs straight down the middle, with every side road branching off it.
 
-- **Story order** (the default): as it plays, like a written walkthrough. A scene comes after every scene that leads to it; each choice is followed by its branch, a thin rule marks where branches meet, and branches that never reach the latest story (bad endings and such) are marked red. On the map, the main line runs straight down.
-- **By name**: scenes whose names start alike, together, framed by name on the map. Only offered when a game's names follow its story.
-- **Script order**: the order the author wrote them in.
+Rather sort by the author's script, or by scene name? One click, and the map and the list follow.
 
-Starred scenes sit on top. Click a card to open the scene; when the game moves on, the list scrolls to it.
+## See why a route is locked, then jump in
 
-### See why a route is locked, then jump in
+<p align="center"><img src="docs/images/locked.png" alt="Why a route is locked"></p>
 
-<p align="center"><img src="docs/images/locked.png" alt="Scene details"></p>
+Pick a scene and Mimir lists where it leads, the choice that takes you there, and the conditions behind it, each marked met or not met right now. Hover a variable to see its value. Found the scene you missed? Jump, and the game is there.
 
-The details list where a scene leads, the choice to pick for each way, and the conditions behind it, with whether each one holds right now (green or red). Hover a variable for its value. For each menu choice, you also see what it changes and which scenes check it later.
-
-Click ▶ and the game jumps to the scene (a double click on the map does the same). Read [Before you jump](#before-you-jump) first: the first time, Mimir shows it too.
-
-### Change what the story checks
+## Change what the story checks
 
 <p align="center"><img src="docs/images/vars.png" alt="Variables"></p>
 
-The variables panel reads and edits the game's variables while it runs: click a value to change it, open lists, dicts and objects. Filter by name, or search inside the values (in any language the game uses). Star the ones you watch to keep them on top.
+Affection a point short? Read and change the game's variables while it runs. Star the ones you care about to keep them at the top.
 
-### And more
+## And more
 
 <p align="center"><img src="docs/images/more.png" alt="And more"></p>
 
-- Unlock choices (the lock in the top bar): menu choices whose conditions are not met can be picked too. Remembered per game, never written to a save.
-- Search scenes by title or label; back and forward (or the mouse side buttons) through the scenes you looked at.
-- English and Chinese, English by default; switch in the top bar.
+It follows the game as you play, unlocks menu choices you don't qualify for yet, lets you search and star scenes, and speaks English and Chinese.
 
-## Getting started
+## Get started
 
-1. Download `Mimir-<version>-windows-x64.zip` from [Releases](../../releases/latest) and unzip it.
-2. Run `Mimir.exe` and add the game's folder (the one with `game/` in it).
-3. Click Launch game. The first connection reads the story; after that the map is there even with the game closed.
+1. [Download](../../releases/latest) the zip and unzip it anywhere.
+2. Run `Mimir.exe` and add your game's folder (the one with `game/` in it).
+3. Launch the game. Mimir reads the story the first time it connects; after that, the map is there even with the game closed.
 
-Requires Windows 10 or 11 with the WebView2 Runtime (built into Windows 11; Mimir offers the download if it is missing). Tested with Ren'Py 8 games.
+Windows 10 or 11. Tested with Ren'Py 8 games.
 
-The library and caches live in `data/` beside `Mimir.exe`, so the whole folder can be moved. Without `data/`, Mimir uses `%LOCALAPPDATA%\Mimir\`.
+<details>
+<summary><b>Before you jump</b></summary>
 
-### Before you jump
+A jump drops the game straight into a scene, with your variables as they are; the story before it is skipped. Most scenes take it fine, but some expect what came before, more often in games built like RPGs:
 
-A jump is forced: the game starts the scene right away, with the variables as they are, and the story and code before it are skipped. So it can go wrong, more often in games built like RPGs (Neon Sins, for one):
+- If Ren'Py shows an error, jump to a scene a little earlier and play on from there.
+- If the game gets stuck, restart it and come in from a nearby scene.
+- If a scene looks wrong, set the variables it depends on first, then jump.
 
-- Ren'Py shows an exception: jump to a scene a little earlier and play on from there (skip or make the choices).
-- The game gets stuck: restart it, and again come in from a scene nearby.
-- The scene is not right (it depends on earlier affection or flags): set those variables first, then jump.
+Save to a new slot after a jump, not over your progress.
+</details>
 
-After a jump, save to a new slot rather than over your progress.
+<details>
+<summary><b>Is it safe for my game and saves?</b></summary>
 
-### What Mimir puts in the game folder
+Mimir talks to the game through a small agent it places in the game's `game/` folder (`zz_mimir.rpy`, `mimir_agent.py`). The agent only listens on your own machine (`127.0.0.1`) with a fresh key each launch, writes no saves, and touches nothing in the saves folder. Remove the game from Mimir and those files go with it.
+</details>
 
-Mimir talks to the game through a small agent. Adding a game puts `zz_mimir.rpy` and `mimir_agent.py` into its `game/` folder; while the game runs, `mimir_agent.json` and Ren'Py's compiled files appear beside them.
+<details>
+<summary><b>Questions</b></summary>
 
-- The agent serves on `127.0.0.1` only, with a new access token each launch: no other computer can reach it.
-- It writes no saves and puts nothing in the saves folder. Jumps and changed variables affect only the running game; save if you want to keep them.
-- Removing the game from Mimir's library deletes these files.
+**Is my game made with Ren'Py?** If its folder has a `game` folder with `.rpa` or `.rpyc` files inside, yes. Games made with RPG Maker, Unity and other engines are not supported.
 
-### Known limits
+**Windows says "Windows protected your PC".** Mimir isn't code-signed yet. Click "More info", then "Run anyway". The source is all here if you'd like to check or build it yourself.
 
-- A condition that calls the game's own functions (common in RPG-like games) shows the function's name, not the rule inside it.
-- Custom screens whose buttons come from data (maps, free roam) cannot be followed to their scenes. Those scenes show up as entries of their own and can still be jumped to.
+**Mimir keeps waiting for the game.** Add the game in Mimir first, then start it. If it was already running, restart it once.
 
-## FAQ
+**Windows 10 asks for WebView2.** Follow the link it offers to install it, then start Mimir again.
 
-**How do I tell whether a game is made with Ren'Py?**
-Open its folder: a `game` folder holding `.rpa` or `.rpyc` files means Ren'Py, usually with a `renpy` folder beside it. Games made with RPG Maker, Unity and other engines do not work.
+**The game shows an error.** See "Before you jump". To report a problem, open an [issue](../../issues) with the game's name, its version and the `traceback.txt` Ren'Py writes into the game folder.
 
-**Windows says "Windows protected your PC", or the antivirus warns.**
-Mimir is not code-signed, so Windows does not know it. Click "More info", then "Run anyway". The source is all here, to read or build yourself.
+**What can't Mimir see?** Conditions hidden inside the game's own functions show only the function's name. Scenes reached through data-driven screens (maps, free roam) appear as their own entries, and you can still jump to them.
 
-**It keeps saying "Waiting for the game".**
-Add the game in Mimir first, then start the game. If the game was already running when you added it, restart it once. Launching from Mimir, Steam or the game's own exe all work.
+**How do I uninstall?** Remove the game from Mimir's game menu, then delete Mimir's folder.
+</details>
 
-**Windows 10 asks for WebView2.**
-Open the download page it offers, install the WebView2 Runtime, then start Mimir again.
+## For developers
 
-**Can I save after a jump or a change?**
-Yes, but that save carries the jumped state, and the story after it may differ from normal play. Use a new slot rather than your own progress.
-
-**The scene names mean nothing to me. How do I find a scene?**
-Scenes are cut at the labels the author wrote, often terse English. Open the scenes panel and read it in story order: the main line with each choice's branch, picture by picture. Zooming in on the map shows the pictures too.
-
-**The game shows an error.**
-See [Before you jump](#before-you-jump). To report a problem, send the `traceback.txt` Ren'Py writes into the game folder, with the game's name and version, to [Issues](../../issues). Some encrypted or modified games cannot be read; reports about those help too.
-
-**How do I uninstall completely?**
-Remove the game from the game menu in Mimir's top bar (that deletes what Mimir put in the game folder), then delete Mimir's folder. If Mimir is already gone, the few files left in the game's `game` folder do no harm and can be deleted by hand: `zz_mimir.rpy`, `zz_mimir.rpyc`, `mimir_agent.py`, `mimir_agent.json`.
-
-## Building from source
-
-Needs Node.js, Rust (MSVC toolchain) and WebView2.
+Mimir is a Tauri 2 app (React, xyflow, ELK.js) with an in-game agent in plain Python. Build it with Node.js, Rust (MSVC) and WebView2:
 
 ```sh
 cd ui
 npm install
-npm run tauri dev      # development, the interface reloads as you edit
-npm test               # tests (vitest)
-npm run build          # type check and front-end build
-npm run release        # pack ui/release/Mimir-<version>-windows-x64.zip
+npm run tauri dev      # run with live reload
+npm test
+npm run release        # ui/release/Mimir-<version>-windows-x64.zip
 ```
 
-The development and release builds cannot run at once: they share WebView2's data folder, and the second one quits.
-
-## Project layout
-
-```
-agent/          the in-game agent (Python 2.7 and 3, standard library only): exports the story, reports where the game is, jumps, reads and writes variables
-ui/             the Mimir app (Tauri 2, React, xyflow, ELK.js)
-  src/          the interface; locales/ holds its English and Chinese
-  src/core/     the game library, building the story graph, the agent link, thumbnails
-  src-tauri/    the Rust shell: data folder, launching the game, window effects
-docs/           the design document and the README's images
-```
-
-How the story graph is built, how scenes are grouped and ordered, and how the agent works: [docs/system-design.md](docs/system-design.md) (in Chinese).
-
-Please keep game exports, scripts and assets out of commits, and use only pictures fit to show publicly. Games for local testing can go in `testgames/`, which git ignores.
+How the story graph is built, grouped and ordered: [docs/system-design.md](docs/system-design.md) (in Chinese). Please keep game exports, scripts and assets out of commits.
 
 ## License
 
