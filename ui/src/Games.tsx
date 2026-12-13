@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { api } from "./api";
 import { useStore } from "./store";
+import { useT } from "./i18n";
 
 /** Path input + native folder picker; adds the game and opens it. */
 export function AddGame({ onDone }: { onDone?: () => void }) {
+  const t = useT();
   const notify = useStore((s) => s.notify);
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,7 +31,7 @@ export function AddGame({ onDone }: { onDone?: () => void }) {
       const picked = await api.pickFolder();
       if (picked) await add(picked);
     } catch (e) {
-      notify(`无法打开文件夹选择框：${(e as Error).message}`, "error");
+      notify(t("games.pickerFailed", { error: (e as Error).message }), "error");
     } finally {
       setBusy(false);
     }
@@ -46,14 +48,14 @@ export function AddGame({ onDone }: { onDone?: () => void }) {
       <input
         value={path}
         onChange={(e) => setPath(e.target.value)}
-        placeholder="游戏文件夹路径"
+        placeholder={t("games.path")}
         disabled={busy}
       />
       <button type="button" onClick={browse} disabled={busy}>
-        浏览…
+        {t("games.browse")}
       </button>
       <button type="submit" className="primary" disabled={busy || !path.trim()}>
-        添加
+        {t("games.addButton")}
       </button>
     </form>
   );
@@ -61,6 +63,7 @@ export function AddGame({ onDone }: { onDone?: () => void }) {
 
 /** Top-bar switcher: current game, other games in the library, add / remove. */
 export function GameMenu() {
+  const t = useT();
   const library = useStore((s) => s.library);
   const status = useStore((s) => s.status);
   const loadLibrary = useStore((s) => s.loadLibrary);
@@ -83,7 +86,7 @@ export function GameMenu() {
     try {
       await api.openGame(root);
     } catch (e) {
-      notify(`打开失败：${(e as Error).message}`, "error");
+      notify(t("games.openFailed", { error: (e as Error).message }), "error");
     }
   };
 
@@ -91,17 +94,17 @@ export function GameMenu() {
     if (!(await api.confirmRemove(name))) return;
     try {
       await api.removeGame(root);
-      notify("已移除");
+      notify(t("games.removed"));
       void loadLibrary();
     } catch (e) {
-      notify(`移除失败：${(e as Error).message}`, "error");
+      notify(t("games.removeFailed", { error: (e as Error).message }), "error");
     }
   };
 
   return (
     <div className="game-menu" ref={ref}>
       <button className="game-current" onClick={() => setOpen((v) => !v)} data-tip={status.game?.root}>
-        {status.game?.name ?? "选择游戏"}
+        {status.game?.name ?? t("games.choose")}
         <ChevronDown size={14} />
       </button>
       {open && (
@@ -117,9 +120,9 @@ export function GameMenu() {
               </button>
             </div>
           ))}
-          {library.length === 0 && <div className="muted game-row">还没有游戏</div>}
+          {library.length === 0 && <div className="muted game-row">{t("games.none")}</div>}
           <div className="game-add">
-            <div className="muted">添加游戏</div>
+            <div className="muted">{t("games.add")}</div>
             <AddGame onDone={() => setOpen(false)} />
           </div>
         </div>

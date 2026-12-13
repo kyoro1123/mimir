@@ -1,20 +1,25 @@
-// Global layout with ELK, computed once per graph (one game version) in a web
-// worker: the same game always gets the same picture.
+// Global layout with ELK, computed once per graph (one game version) and order
+// of the scenes (core/order.ts), in a web worker: the same game in the same
+// order always gets the same picture.
 //
 // Each connected part of the story is laid out on its own with the layered
-// algorithm, top to bottom; then the parts are packed into a rectangle in
-// script order, so labels the game reaches only through code (nothing links
+// algorithm, top to bottom; then the parts are packed into a rectangle in the
+// chosen order, so labels the game reaches only through code (nothing links
 // to them) fill a few rows instead of one endless strip.
 //
-// Scene groups (runs of related labels in one source file, core/groups.ts) are
-// compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a scene stays
-// together in a titled frame. Edges learned in play never shape the layout:
-// they would move nodes from one session to the next.
+// The order shapes the picture three ways: the sequence ELK gets its nodes in
+// (it keeps it where that adds no crossings), the frames (scene groups, or
+// name families), and, in story order, the main line kept straight.
+//
+// Frames are compound nodes (ELK hierarchyHandling INCLUDE_CHILDREN), so a
+// scene stays together in a titled frame. Edges learned in play never shape the
+// layout: they would move nodes from one session to the next.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { SceneGroup, StoryNode } from "./api";
 import { FLOW_KINDS as STORY_FLOW } from "./core/graph";
+import type { Arrangement } from "./store";
 
 export const NODE_W = 220;
 export const NODE_H = 168;
@@ -32,15 +37,21 @@ const elk = new ELK({ workerUrl: elkWorkerUrl });
 /** One connected part, laid out at the origin. */
 type Part = { w: number; h: number; positions: Positions; groups: Group[] };
 
-export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[]): Promise<Layout> {
-  const keys = new Set(nodes.map((n) => n.key));
-  const titles = new Map(sceneGroups.map((g) => ["g:" + g.id, g.title]));
+/**
+ * `sequence`: every node key, in the chosen order. `frames`: the groups drawn as
+ * titled frames. `straight`: the main line, kept in one column (story order).
+ */
+export async function layoutGraph(
+  nodes: Record<string, StoryNode>,
+  sequence: string[],
+  frames: SceneGroup[],
+  straight: Set<string> | null,
+): Promise<Layout> {
+  const titles = new Map(frames.map((g) => ["g:" + g.id, g.title]));
   const groupOf = new Map<string, string>();
-  for (const n of nodes) if (n.group) groupOf.set(n.key, "g:" + n.group);
-  const links = (n: StoryNode) => n.out.filter((e) => e.to && keys.has(e.to) && e.to !== n.key && LAYOUT_KINDS.has(e.kind));
-
-  // Script order: where each label is written.
-  const sorted = [...nodes].sort((a, b) => (a.file ?? "~").localeCompare(b.file ?? "~") || (a.line ?? 0) - (b.line ?? 0));
+  for (const g of frames) for (const k of g.keys) groupOf.set(k, "g:" + g.id);
+  const links = (n: StoryNode) => n.out.filter((e) => e.to && nodes[e.to] && e.to !== n.key && LAYOUT_KINDS.has(e.kind));
+  const sorted = sequence.map((k) => nodes[k]);
 
   // Connected parts, over layout edges and scene groups.
   const root = new Map<string, string>();
@@ -52,7 +63,7 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
     return top;
   };
   const join = (a: string, b: string) => root.set(find(a), find(b));
-  for (const n of nodes) {
+  for (const n of sorted) {
     const g = groupOf.get(n.key);
     if (g) join(n.key, g);
     for (const e of links(n)) join(n.key, e.to!);
@@ -68,7 +79,7 @@ export async function layoutGraph(nodes: StoryNode[], sceneGroups: SceneGroup[])
     [...parts.values()].map((members): Promise<Part> | Part =>
       members.length === 1 && !groupOf.has(members[0].key)
         ? { w: NODE_W, h: NODE_H, positions: { [members[0].key]: { x: 0, y: 0 } }, groups: [] }
-        : layoutPart(members, groupOf, titles, links),
+        : layoutPart(members, groupOf, titles, links, straight),
     ),
   );
 
@@ -94,6 +105,7 @@ async function layoutPart(
   groupOf: Map<string, string>,
   titles: Map<string, string>,
   links: (n: StoryNode) => StoryNode["out"],
+  straight: Set<string> | null,
 ): Promise<Part> {
   const inPart = new Set(members.map((n) => n.key));
   const leaf = (n: StoryNode): ElkNode => ({ id: n.key, width: NODE_W, height: NODE_H });
@@ -128,7 +140,8 @@ async function layoutPart(
       const id = `${n.key}->${e.to}`;
       if (seen.has(id)) continue;
       seen.add(id);
-      const edge = { id, sources: [n.key], targets: [e.to!] };
+      const edge: ElkExtendedEdge = { id, sources: [n.key], targets: [e.to!] };
+      if (straight?.has(n.key) && straight.has(e.to!)) edge.layoutOptions = { "elk.layered.priority.straightness": "10" };
       const ga = groupOf.get(n.key);
       if (ga && ga === groupOf.get(e.to!)) frames.get(ga)!.edges!.push(edge);
       else rootEdges.push(edge);
@@ -178,12 +191,15 @@ export const FLOW_KINDS = new Set([...STORY_FLOW, "learned"]);
  * Local sheet: the focus node, what leads to it and where it leads, `depth`
  * hops each way. Each node sits on its hop distance (ancestors above, what
  * follows below; a node in both counts as following), and only edges going
- * down that order shape the layout, so arrows read top to bottom.
+ * down that order shape the layout, so arrows read top to bottom. Across a
+ * layer, scenes follow the chosen order (in story order: a menu's choices left
+ * to right), and in story order the main line runs straight, as on the map.
  */
 export async function layoutLocal(
   nodes: Record<string, StoryNode>,
   focus: string,
   depth: number,
+  { sequence, straight }: Pick<Arrangement, "sequence" | "straight">,
 ): Promise<{ positions: Positions; keys: string[] }> {
   const succ = new Map<string, string[]>();
   const pred = new Map<string, string[]>();
@@ -212,11 +228,18 @@ export async function layoutLocal(
   walk(succ, 1);
   walk(pred, -1);
 
-  const keys = [...layer.keys()];
+  // In the chosen order, which ELK keeps left to right where it adds no crossings.
+  const at = new Map(sequence.map((k, i) => [k, i]));
+  const keys = [...layer.keys()].sort((a, b) => at.get(a)! - at.get(b)!);
   const edges = keys.flatMap((a) =>
     [...new Set(succ.get(a) ?? [])]
       .filter((b) => layer.has(b) && layer.get(b)! > layer.get(a)!)
-      .map((b) => ({ id: `${a}->${b}`, sources: [a], targets: [b] })),
+      .map((b): ElkExtendedEdge => ({
+        id: `${a}->${b}`,
+        sources: [a],
+        targets: [b],
+        ...(straight?.has(a) && straight.has(b) ? { layoutOptions: { "elk.layered.priority.straightness": "10" } } : {}),
+      })),
   );
   const res = await elk.layout({
     id: "local",
@@ -226,6 +249,7 @@ export async function layoutLocal(
       "elk.layered.spacing.nodeNodeBetweenLayers": "70",
       "elk.spacing.nodeNode": "36",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
     },
     children: keys.map((k) => ({ id: k, width: NODE_W, height: NODE_H })),
     edges,

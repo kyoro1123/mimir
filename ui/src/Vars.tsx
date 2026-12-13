@@ -6,11 +6,15 @@
 // top; each pin is its own path, and rows holding pinned values are marked.
 // Values refresh as the story moves; changed ones light up.
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Hourglass, Search, Star } from "lucide-react";
 import { SectionHead, useFold } from "./Section";
 import { api, type VarChild, type VarValue } from "./api";
 import { useStore } from "./store";
+import { useT } from "./i18n";
+
+/** False while the panel is hidden: it keeps its state but asks the game nothing. */
+const Awake = createContext(true);
 
 /** True for a moment after `repr` changes. */
 function useChanged(repr: string | undefined): boolean {
@@ -62,6 +66,7 @@ function VarRow({
   value: VarValue | null | undefined;
   level?: number;
 }) {
+  const t = useT();
   // The shared cache wins: it holds the newest value, whoever read or changed it.
   const known = useStore((s) => (path ? s.varValues[path] : undefined));
   if (known !== undefined) value = known;
@@ -72,6 +77,7 @@ function VarRow({
   const connected = useStore((s) => s.status.connected);
   const varTick = useStore((s) => s.varTick);
   const setVar = useStore((s) => s.setVar);
+  const awake = useContext(Awake);
   const [open, setOpen] = useState(false);
   const [kids, setKids] = useState<VarChild[]>([]);
   const [draft, setDraft] = useState<string | null>(null);
@@ -79,7 +85,7 @@ function VarRow({
   const expandable = (value?.size ?? 0) > 0;
 
   useEffect(() => {
-    if (!open || !path || !connected) return;
+    if (!open || !path || !connected || !awake) return;
     let alive = true;
     api.varChildren(path).then(
       (k) => {
@@ -92,7 +98,7 @@ function VarRow({
     return () => {
       alive = false;
     };
-  }, [open, path, connected, varTick, mergeVars]);
+  }, [open, path, connected, awake, varTick, mergeVars]);
 
   const s = value ? show(value) : null;
   const editable = connected && path !== null && !!s?.editable;
@@ -120,12 +126,13 @@ function VarRow({
       />
     );
   else if (value === undefined) cell = <span className="var-value muted">…</span>;
-  else if (value === null || !s) cell = <span className="var-value muted">未定义</span>;
+  else if (value === null || !s) cell = <span className="var-value muted">{t("vars.undefined")}</span>;
   else if (s.kind === "bool" && editable)
     cell = (
       <button
         className={`var-bool ${s.text === "True" ? "on" : ""}`}
         onClick={() => void setVar(path!, s.text === "True" ? "False" : "True")}
+        data-tip={t("vars.clickToToggle")}
       >
         {s.text}
       </button>
@@ -135,6 +142,7 @@ function VarRow({
       <span
         className={`var-value ${s.kind} ${editable ? "editable" : ""}`}
         onClick={editable ? () => setDraft(s.text) : expandable ? () => setOpen((o) => !o) : undefined}
+        data-tip={editable ? t("vars.clickToEdit") : undefined}
       >
         {s.text}
       </span>
@@ -149,7 +157,7 @@ function VarRow({
           </button>
           <span className="var-label">{breakable(label)}</span>
           {value?.saved === false && (
-            <span className="muted temp" data-tip="读档后重置">
+            <span className="muted temp" data-tip={t("vars.temporary")}>
               <Hourglass size={12} />
             </span>
           )}
@@ -159,7 +167,7 @@ function VarRow({
           <button
             className={`icon pin ${pinned ? "on" : inside ? "inside" : ""}`}
             onClick={() => togglePin(path)}
-            data-tip={inside && !pinned ? `里面收藏了 ${inside} 项` : undefined}
+            data-tip={inside && !pinned ? t("vars.starredInside", { n: inside }) : undefined}
           >
             <Star size={12} fill={pinned ? "currentColor" : "none"} />
           </button>
@@ -217,7 +225,8 @@ function Group({ id, title, rows, label }: { id: string; title: string; rows: Ro
 
 const asRows = (list: (VarValue & { path: string })[]): Row[] => list.map((v) => ({ path: v.path, value: v }));
 
-export function VarsPanel() {
+export function VarsPanel({ awake }: { awake: boolean }) {
+  const t = useT();
   const pins = useStore((s) => s.pins);
   const varValues = useStore((s) => s.varValues);
   const varTick = useStore((s) => s.varTick);
@@ -233,25 +242,32 @@ export function VarsPanel() {
   // Pinned values and search results follow the story, like the list below.
   const foundKey = found?.map((r) => r.path).join("\n") ?? "";
   useEffect(() => {
-    void fetchVars([...pins, ...(foundKey ? foundKey.split("\n") : [])]);
-  }, [pins, foundKey, varTick, connected, fetchVars]);
+    if (awake) void fetchVars([...pins, ...(foundKey ? foundKey.split("\n") : [])]);
+  }, [awake, pins, foundKey, varTick, connected, fetchVars]);
 
   // The whole list follows the story too, a moment after it settles.
+  // A read still on its way when a newer one starts is dropped: it would bring back older values.
   useEffect(() => {
     if (!connected) return setAll([]);
+    if (!awake) return;
+    let alive = true;
     const t = window.setTimeout(
       () =>
         api.varList().then(
           (l) => {
+            if (!alive) return;
             setAll(asRows(l));
             mergeVars(Object.fromEntries(l.map((v) => [v.path, v])));
           },
-          () => setAll([]),
+          () => alive && setAll([]),
         ),
       400,
     );
-    return () => window.clearTimeout(t);
-  }, [connected, varTick, mergeVars]);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [awake, connected, varTick, mergeVars]);
 
   const q = filter.trim().toLowerCase();
   const shown = q ? all.filter((r) => r.path.toLowerCase().includes(q)) : all;
@@ -262,7 +278,7 @@ export function VarsPanel() {
     try {
       setFound(asRows(await api.varSearch(filter.trim())));
     } catch (e) {
-      notify(`查找失败：${(e as Error).message}`, "error");
+      notify(t("vars.searchFailed", { error: (e as Error).message }), "error");
     } finally {
       setBusy(false);
     }
@@ -271,42 +287,42 @@ export function VarsPanel() {
   if (!connected)
     return (
       <div className="panel-body">
-        <h3>变量</h3>
-        <p className="muted">启动游戏后可以查看和修改变量。</p>
+        <p className="muted">{t("vars.launchHint")}</p>
       </div>
     );
 
   const name = (p: string) => p.replace(/^persistent\./, "");
   return (
-    <div className="panel-body">
-      <h3>变量</h3>
-      <input
-        className="search-input"
-        value={filter}
-        placeholder="过滤变量名"
-        onChange={(e) => (setFilter(e.target.value), setFound(null))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void lookInside();
-          else if (e.key === "Escape") (setFilter(""), setFound(null));
-        }}
-      />
-      {q && !found && (
-        <button className="link small look-inside" disabled={busy} onClick={() => void lookInside()}>
-          <Search size={12} />
-          {busy ? "查找中…" : `深入查找「${filter.trim()}」`}
-        </button>
-      )}
+    <Awake.Provider value={awake}>
+      <div className="panel-body">
+        <input
+          className="search-input"
+          value={filter}
+          placeholder={t("vars.filter")}
+          onChange={(e) => (setFilter(e.target.value), setFound(null))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void lookInside();
+            else if (e.key === "Escape") (setFilter(""), setFound(null));
+          }}
+        />
+        {q && !found && (
+          <button className="link small look-inside" disabled={busy} onClick={() => void lookInside()}>
+            <Search size={12} />
+            {busy ? t("vars.searching") : t("vars.searchValues", { q: filter.trim() })}
+          </button>
+        )}
 
-      <Group id="pins" title="收藏" rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
-      {found && (
-        <>
-          <Group id="found" title="深入查找" rows={found} label={crumbs} />
-          {!found.length && <p className="muted">没有找到</p>}
-        </>
-      )}
-      <Group id="saved" title="存档变量" rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
-      <Group id="persistent" title="跨存档" rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
-      {q && !shown.length && !found && <p className="muted">没有匹配的变量</p>}
-    </div>
+        <Group id="pins" title={t("scenes.favorites")} rows={pins.map((p) => ({ path: p, value: varValues[p] }))} label={crumbs} />
+        {found && (
+          <>
+            <Group id="found" title={t("vars.found")} rows={found} label={crumbs} />
+            {!found.length && <p className="muted">{t("vars.notFound")}</p>}
+          </>
+        )}
+        <Group id="saved" title={t("vars.saved")} rows={shown.filter((r) => !r.path.startsWith("persistent."))} label={name} />
+        <Group id="persistent" title={t("vars.persistent")} rows={shown.filter((r) => r.path.startsWith("persistent."))} label={name} />
+        {q && !shown.length && !found && <p className="muted">{t("vars.noMatch")}</p>}
+      </div>
+    </Awake.Provider>
   );
 }

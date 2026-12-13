@@ -6,6 +6,7 @@ import type { LiveMsg, Status } from "../api";
 import { Agent } from "./agent";
 import { Project } from "./project";
 import { thumbnail } from "./thumbs";
+import { t } from "../i18n";
 
 const JUMP_SETTLE = 1500; // ms after a jump during which transitions are not "natural"
 const RETRY = 1500; // ms between attempts to reach the agent
@@ -143,7 +144,7 @@ export class GameSession {
   // ------------------------------------------------------------ actions
 
   private need(): Agent {
-    if (!this.agent) throw new Error("游戏没有连接");
+    if (!this.agent) throw new Error(t("error.notConnected"));
     return this.agent;
   }
 
@@ -159,7 +160,7 @@ export class GameSession {
   /** Jump the game to a node, with the variables as they are now. */
   async jump(key: string): Promise<void> {
     const node = this.project.graph?.nodes.get(key);
-    if (!node) throw new Error("没有这个节点");
+    if (!node) throw new Error(t("error.noNode"));
     this.lastJump = Date.now();
     await this.post("/jump", { target: node.stmts[0] });
   }

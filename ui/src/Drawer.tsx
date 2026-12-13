@@ -3,7 +3,7 @@
 // choices to pick) with whether it is open now, and the conditions behind it
 // folded away; then the content. Values are changed in the variables panel.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Beat, type Impact, type NodeDetail, type OutEdge, type Step } from "./api";
 import {
   ChevronDown,
@@ -25,6 +25,7 @@ import { Code } from "./Code";
 import { plain } from "./Flow";
 import { useStore } from "./store";
 import { Thumb } from "./Thumb";
+import { useT } from "./i18n";
 
 type MenuBeat = Extract<Beat, { items: unknown }>;
 
@@ -45,6 +46,7 @@ function wayState(e: OutEdge, evals: Record<string, boolean | null>, unlock: boo
 
 /** The conditions on a way, folded: the author's code is there to look into, not to read first. */
 function Conditions({ conds }: { conds: string[] }) {
+  const t = useT();
   const evals = useStore((s) => s.evals);
   const [open, setOpen] = useState(false);
   if (!conds.length) return null;
@@ -52,13 +54,16 @@ function Conditions({ conds }: { conds: string[] }) {
   return (
     <div className="conds">
       <button className="fold" onClick={() => setOpen((o) => !o)}>
-        <Count icon={CodeXml} n={conds.length} />
+        <Count icon={CodeXml} n={conds.length} tip={t("count.conds", { n: conds.length })} />
         <Chevron size={12} />
       </button>
       {open &&
         conds.map((c, i) => (
           <div key={i} className="cond-line">
-            <span className={`check ${evals[c] === true ? "ok" : evals[c] === false ? "no" : ""}`} />
+            <span
+              className={`check ${evals[c] === true ? "ok" : evals[c] === false ? "no" : ""}`}
+              data-tip={t(evals[c] === true ? "cond.met" : evals[c] === false ? "cond.unmet" : "cond.unknown")}
+            />
             <Code text={c} />
           </div>
         ))}
@@ -68,6 +73,7 @@ function Conditions({ conds }: { conds: string[] }) {
 
 /** One way to a scene, in the author's words: the choices a player makes on it. */
 function Way({ e, state }: { e: OutEdge; state: State }) {
+  const t = useT();
   const steps = stepsOf(e);
   const conds = steps.flatMap((s) => (s.cond ? [s.cond] : []));
   const unlock = useStore((s) => s.status.unlock);
@@ -78,15 +84,15 @@ function Way({ e, state }: { e: OutEdge; state: State }) {
   return (
     <div className="way">
       {picks.length > 0 && (
-        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? `${s.text} 界面` : plain(s.text!))).join(" → ")}</span>
+        <span className="way-how">{picks.map((s) => (s.kind === "screen" ? t("drawer.screen", { name: s.text! }) : plain(s.text!))).join(" → ")}</span>
       )}
       {e.kind === "learned" && (
-        <span className="muted" data-tip="玩到过">
+        <span className="muted" data-tip={t("drawer.played")}>
           <History size={12} />
         </span>
       )}
       {unlockable && (
-        <button className="link" onClick={() => setUnlock(true)} data-tip="解锁">
+        <button className="link" onClick={() => setUnlock(true)} data-tip={t("drawer.unlock")}>
           <LockOpen size={12} />
         </button>
       )}
@@ -121,6 +127,7 @@ function Destination({ from, to, ways, states }: { from: string; to: string; way
 
 /** `jump expression ...`: where it points now, read from the running game. */
 function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string, string> }) {
+  const t = useT();
   const value = useStore((s) => s.varValues[expr]);
   const nodes = useStore((s) => s.nodes);
   const open = useStore((s) => s.open);
@@ -133,7 +140,7 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
           {nodes[key].title}
         </button>
       ) : (
-        <div className="dest-target muted">由游戏决定</div>
+        <div className="dest-target muted">{t("drawer.gameDecides")}</div>
       )}
       <div className="way muted">
         <Code text={expr} />
@@ -144,11 +151,12 @@ function DynamicRoute({ expr, byLabel }: { expr: string; byLabel: Record<string,
 
 /** The nodes that test a variable an effect sets: where this choice shows up again. */
 function UsedIn({ places }: { places: Impact[] }) {
+  const t = useT();
   const open = useStore((s) => s.open);
   return (
     <div className="used-in">
       <CornerDownRight size={12} />
-      用在
+      {t("drawer.usedIn")}
       {places.map((p) => (
         <button key={p.key} className="node-chip" onClick={() => open(p.key)}>
           <RectangleHorizontal size={11} />
@@ -165,13 +173,14 @@ const assigned = (line: string) => RE_ASSIGN.exec(line)?.[1].replace(/^store\./,
 /** A menu in this scene whose choices do not change where it goes: each one,
  *  and hanging from it what it changes and where that is read again. */
 function Choices({ beat }: { beat: MenuBeat }) {
+  const t = useT();
   return (
     <div className="dest">
       {beat.items.map((it, i) => (
         <div key={i} className="choice">
           <div className="choice-head">
-            <span className="choice-text">{it.text ? plain(it.text) : "默认"}</span>
-            {it.lines > 0 && <Count icon={MessageSquare} n={it.lines} />}
+            <span className="choice-text">{it.text ? plain(it.text) : t("drawer.default")}</span>
+            {it.lines > 0 && <Count icon={MessageSquare} n={it.lines} tip={t("count.branchLines", { n: it.lines })} />}
           </div>
           {(it.effects.length > 0 || it.cond) && (
             <div className="choice-body">
@@ -198,6 +207,7 @@ const IMAGES_SHOWN = 9;
 const LINES_SHOWN = 5;
 
 export function Drawer() {
+  const t = useT();
   const selected = useStore((s) => s.selected);
   const nodes = useStore((s) => s.nodes);
   const current = useStore((s) => s.status.current);
@@ -215,8 +225,12 @@ export function Drawer() {
   const [allImages, setAllImages] = useState(false);
 
   // The drawer stays open: it shows the picked node, else where the game is. The
-  // old node stays until the new one is read, so it never flashes empty.
+  // old node stays until the new one is read, so it never flashes empty. Read
+  // again when the story is (a new version): the same scene may have new lines.
+  // What was unfolded folds again only for another scene.
   const want = selected ?? current;
+  const wantNode = useStore((s) => (want ? s.nodes[want] : undefined));
+  const shownKey = useRef<string | null>(null);
   useEffect(() => {
     if (!want) return setDetail(null);
     let alive = true;
@@ -225,14 +239,14 @@ export function Drawer() {
       .then((d) => {
         if (!alive) return;
         setDetail(d);
-        setShowLines(false);
-        setAllImages(false);
+        if (shownKey.current !== d.key) (setShowLines(false), setAllImages(false));
+        shownKey.current = d.key;
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [want]);
+  }, [want, wantNode]);
   const key = detail?.key;
 
   const byLabel = useMemo(() => {
@@ -266,7 +280,10 @@ export function Drawer() {
   if (!key || !node)
     return (
       <aside className="drawer glass">
-        <p className="drawer-empty muted">未选择节点</p>
+        <div className="drawer-empty muted">
+          <p>{t("drawer.none")}</p>
+          <p className="small">{t("drawer.noneHint")}</p>
+        </div>
       </aside>
     );
   const says = (detail?.beats ?? []).filter((b): b is Extract<Beat, { type: "say" }> => b.type === "say");
@@ -300,11 +317,11 @@ export function Drawer() {
             <div className="head-text">
               <div className="drawer-title">{node.title}</div>
               <div className="head-meta">
-                {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} />}
+                {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} tip={t("count.lines", { n: node.lines })} />}
                 {key === current && <LocateFixed size={12} className="here" />}
               </div>
             </div>
-            <button className="primary jump" disabled={!connected} onClick={() => void jumpTo(key)} data-tip="跳转">
+            <button className="primary jump" disabled={!connected} onClick={() => void jumpTo(key)} data-tip={t(connected ? "drawer.jump" : "drawer.jumpOffline")}>
               <Play size={14} fill="currentColor" />
             </button>
             {!cover && tools}
@@ -314,7 +331,7 @@ export function Drawer() {
         <div className="drawer-scroll">
           {(reachable.length > 0 || dynamic.length > 0) && (
             <section>
-              <h4>去向</h4>
+              <h4>{t("drawer.leadsTo")}</h4>
               {reachable.map(([to, ways, states]) => (
                 <Destination key={to} from={key} to={to} ways={ways} states={states} />
               ))}
@@ -326,7 +343,7 @@ export function Drawer() {
 
           {blocked.length > 0 && (
             <section className="blocked">
-              <h4>条件未满足</h4>
+              <h4>{t("drawer.unmet")}</h4>
               {blocked.map(([to, ways, states]) => (
                 <Destination key={to} from={key} to={to} ways={ways} states={states} />
               ))}
@@ -335,7 +352,7 @@ export function Drawer() {
 
           {choices.length > 0 && (
             <section>
-              <h4>选项</h4>
+              <h4>{t("drawer.choices")}</h4>
               {choices.map((b, i) => (
                 <Choices key={i} beat={b} />
               ))}
@@ -346,7 +363,7 @@ export function Drawer() {
             <section>
               <h4>
                 <span>
-                  画面 <span className="count">{images.length}</span>
+                  {t("drawer.images")} <span className="count">{images.length}</span>
                 </span>
                 {images.length > IMAGES_SHOWN && (
                   <button className="icon fold-all" onClick={() => setAllImages((v) => !v)}>
@@ -366,7 +383,7 @@ export function Drawer() {
             <section>
               <h4>
                 <span>
-                  台词 <span className="count">{says.length}</span>
+                  {t("drawer.lines")} <span className="count">{says.length}</span>
                 </span>
                 {says.length > LINES_SHOWN && (
                   <button className="icon fold-all" onClick={() => setShowLines((v) => !v)}>

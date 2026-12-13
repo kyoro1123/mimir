@@ -1,12 +1,16 @@
 // One tooltip for the whole page, in the app's glass, instead of the system's
 // square ones: any element with `data-tip` shows it after a short rest.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePlace } from "./place";
 
-type Tip = { text: string; x: number; y: number; below: boolean };
+type Tip = { text: string; anchor: DOMRect };
 
 export function Tips() {
   const [tip, setTip] = useState<Tip | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Above what it is about; under it when there is no room (the top bar).
+  usePlace(box, tip?.anchor ?? null, "above");
   useEffect(() => {
     let timer = 0;
     let target: Element | null = null;
@@ -21,27 +25,24 @@ export function Tips() {
       hide();
       if (!el) return;
       target = el;
-      timer = window.setTimeout(() => {
-        const r = el.getBoundingClientRect();
-        // Under things near the top of the window, above everything else.
-        const below = r.top < 80;
-        setTip({ text: (el as HTMLElement).dataset.tip!, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below });
-      }, 450);
+      timer = window.setTimeout(() => setTip({ text: (el as HTMLElement).dataset.tip!, anchor: el.getBoundingClientRect() }), 450);
     };
+    // A tip outlives nothing: its element gone (a button that disappears as the game connects), it goes too.
+    const gone = window.setInterval(() => target && !target.isConnected && hide(), 300);
     document.addEventListener("pointerover", over);
     document.addEventListener("pointerdown", hide);
     document.addEventListener("wheel", hide, { passive: true });
     return () => {
       hide();
+      window.clearInterval(gone);
       document.removeEventListener("pointerover", over);
       document.removeEventListener("pointerdown", hide);
       document.removeEventListener("wheel", hide);
     };
   }, []);
   if (!tip) return null;
-  const x = Math.min(Math.max(tip.x, 120), window.innerWidth - 120);
   return (
-    <div className="tip" style={{ left: x, top: tip.y, transform: `translate(-50%, ${tip.below ? "0" : "-100%"})` }}>
+    <div ref={box} className="tip" style={{ visibility: "hidden" }}>
       {tip.text}
     </div>
   );

@@ -44,7 +44,7 @@ fn webview_missing() -> bool {
     }
     let yes = rfd::MessageDialog::new()
         .set_title("Mimir")
-        .set_description("Mimir 需要 Microsoft Edge WebView2 运行时。\n打开下载页面？")
+        .set_description("Mimir needs the Microsoft Edge WebView2 Runtime.\nOpen the download page?")
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
     if yes == rfd::MessageDialogResult::Yes {

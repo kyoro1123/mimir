@@ -5,6 +5,7 @@
 import { resolve } from "@tauri-apps/api/path";
 import { exists } from "@tauri-apps/plugin-fs";
 import { baseName, dataRoot, join, readJson, writeJson } from "./files";
+import { t } from "../i18n";
 
 type GameRecord = { root: string; name: string; added: number; opened: number };
 type Data = { games: GameRecord[]; last: string | null };
@@ -15,7 +16,7 @@ async function findGameRoot(path: string): Promise<string> {
   for (const cand of [p, await resolve(p, "..")]) {
     if (await exists(join(cand, "game"))) return cand;
   }
-  throw new Error(`不是 Ren'Py 游戏文件夹（找不到 game/ 目录）：${p}`);
+  throw new Error(t("error.notRenpy", { path: p }));
 }
 
 export class Library {

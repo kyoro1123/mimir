@@ -1,6 +1,8 @@
 import { create } from "zustand";
-import { api, type GameEntry, type LiveMsg, type Status, type StoryNode, type VarValue } from "./api";
-import { layoutGraph, type Group, type Positions } from "./layout";
+import { api, type GameEntry, type LiveMsg, type SceneGroup, type Status, type StoryNode, type VarValue } from "./api";
+import { mainLine, nameGroups, scriptOrder, storyOrder, type Order } from "./core/order";
+import { layoutGraph, type Group, type Layout, type Positions } from "./layout";
+import { t } from "./i18n";
 
 export type Panel = "scenes" | "vars";
 export type Link = { from: string; to: string };
@@ -12,7 +14,16 @@ type State = {
   /** The game's own version string. */
   version: string | null;
   nodes: Record<string, StoryNode>;
+  /** Runs of related labels in one source file (core/groups.ts). */
+  sceneGroups: SceneGroup[];
+  /** Scenes by name family, or null when the names say little about the story. */
+  names: { title: string; keys: string[] }[] | null;
+  /** How the scenes are ordered, on the canvas and in the scenes panel alike. */
+  order: Order;
+  /** The canvas is being laid out again for a new order. */
+  relayout: boolean;
   positions: Positions | null;
+  /** The frames on the canvas, where they were laid out. */
   groups: Group[];
   visited: Set<string>;
   /** Starred nodes, in the order they were added. */
@@ -31,6 +42,8 @@ type State = {
   varTick: number;
   /** Left panel, or null when collapsed. */
   panel: Panel | null;
+  /** The panel the toolbar's button opens again. */
+  lastPanel: Panel;
   /** What the canvas shows. */
   view: "global" | "local";
   /** Hops shown each way around the focus node in the local view. */
@@ -50,10 +63,15 @@ type State = {
   focusTick: number;
   focusKey: string | null;
   toast: { text: string; level: "error" | "info"; id: number } | null;
+  /** A jump waiting for the player to read, once, what jumping does. */
+  pendingJump: string | null;
 
   load: () => Promise<void>;
-  /** Jump the game to a node; reports the outcome as a toast. */
+  /** Jump the game to a node; reports the outcome as a toast. The first time, it asks first. */
   jumpTo: (key: string) => Promise<void>;
+  /** Answer to the first jump's note: go ahead, or not. */
+  answerJump: (go: boolean) => void;
+  dismissToast: () => void;
   loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
   select: (key: string | null) => void;
@@ -78,7 +96,48 @@ type State = {
   go: (delta: number) => void;
   setView: (view: "global" | "local") => void;
   setDepth: (depth: number) => void;
+  setOrder: (order: Order) => void;
 };
+
+/** The order in use: by name only where names follow the story. */
+export const shownOrder = (s: { order: Order; names: State["names"] }): Order =>
+  s.order === "names" && !s.names ? "story" : s.order;
+
+/**
+ * What an order asks of a layout: the sequence of the scenes, the frames, and
+ * the main line kept straight (story order). Both canvases use it.
+ */
+export type Arrangement = { sequence: string[]; frames: SceneGroup[]; straight: Set<string> | null };
+type Story = Pick<State, "nodes" | "sceneGroups" | "names">;
+
+// Per open story and order, worked out once: switching back and forth is
+// instant, and an order always looks the same.
+let arrangements = new Map<Order, Arrangement>();
+let layouts = new Map<Order, Promise<Layout>>();
+
+export function arrangementOf(o: Order, s: Story): Arrangement {
+  if (!arrangements.has(o))
+    arrangements.set(o, {
+      sequence:
+        o === "script" ? scriptOrder(s.nodes) : o === "names" ? s.names!.flatMap((g) => g.keys) : storyOrder(s.nodes),
+      frames:
+        o === "names"
+          ? s.names!.filter((g) => g.keys.length > 1).map((g, i) => ({ id: `n${i}`, title: g.title, keys: g.keys }))
+          : s.sceneGroups,
+      straight: o === "story" ? mainLine(s.nodes) : null,
+    });
+  return arrangements.get(o)!;
+}
+
+function layoutFor(o: Order, s: Story): Promise<Layout> {
+  if (!layouts.has(o)) {
+    const { sequence, frames, straight } = arrangementOf(o, s);
+    layouts.set(o, layoutGraph(s.nodes, sequence, frames, straight));
+  }
+  return layouts.get(o)!;
+}
+
+const ORDERS: Order[] = ["story", "names", "script"];
 
 const emptyStatus: Status = { game: null, connected: false, status: "waiting", current: null, mainMenu: false, unlock: false };
 
@@ -91,6 +150,10 @@ export const useStore = create<State>((set, get) => ({
   library: [],
   version: null,
   nodes: {},
+  sceneGroups: [],
+  names: null,
+  order: ORDERS.find((o) => o === localStorage.getItem("mimir.order")) ?? "story",
+  relayout: false,
   positions: null,
   groups: [],
   visited: new Set(),
@@ -100,6 +163,7 @@ export const useStore = create<State>((set, get) => ({
   varValues: {},
   varTick: 0,
   panel: (["scenes", "vars"] as const).find((p) => p === localStorage.getItem("mimir.panel")) ?? null,
+  lastPanel: localStorage.getItem("mimir.panel.last") === "vars" ? "vars" : "scenes",
   view: "global",
   history: [],
   hIndex: -1,
@@ -112,20 +176,25 @@ export const useStore = create<State>((set, get) => ({
   focusTick: 0,
   focusKey: null,
   toast: null,
+  pendingJump: null,
 
   load: async () => {
     const gen = ++loadGeneration;
     const g = await api.story();
     if (gen !== loadGeneration) return;
+    arrangements = new Map();
+    layouts = new Map();
     if (!g) {
       // No game open, or not exported yet: nothing to draw. (Status comes live.)
-      set({ loading: false, version: null, nodes: {}, positions: null, groups: [],
+      set({ loading: false, version: null, nodes: {}, sceneGroups: [], names: null, positions: null, groups: [],
         visited: new Set(), favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1 });
       return;
     }
     const nodes: Record<string, StoryNode> = {};
     for (const n of g.nodes) nodes[n.key] = n;
-    const { positions, groups } = await layoutGraph(g.nodes, g.groups);
+    const names = nameGroups(nodes);
+    const story = { nodes, sceneGroups: g.groups, names };
+    const { positions, groups } = await layoutFor(shownOrder({ order: get().order, names }), story);
     if (gen !== loadGeneration) return;
     // A new build of the story may have lost what was picked or kept in history.
     const { selected, edge, history, hIndex } = get();
@@ -133,7 +202,8 @@ export const useStore = create<State>((set, get) => ({
     set({
       loading: false,
       version: g.version,
-      nodes,
+      ...story,
+      relayout: false,
       positions,
       groups,
       selected: selected && nodes[selected] ? selected : null,
@@ -150,13 +220,22 @@ export const useStore = create<State>((set, get) => ({
 
   jumpTo: async (key) => {
     if (!get().status.connected) return; // as the drawer's disabled button: nothing to jump in
+    if (!localStorage.getItem("mimir.jumpNote")) return set({ pendingJump: key });
     try {
       await api.jump(key);
       // Jumping is going to play there: follow the game from it again.
       set({ selected: null, edge: null, follow: true });
     } catch (e) {
-      get().notify(`跳转失败：${(e as Error).message}`, "error");
+      get().notify(t("error.jump", { error: (e as Error).message }), "error");
     }
+  },
+
+  answerJump: (go) => {
+    const key = get().pendingJump;
+    set({ pendingJump: null });
+    if (!go || !key) return;
+    localStorage.setItem("mimir.jumpNote", "read");
+    void get().jumpTo(key);
   },
 
   loadLibrary: async () => {
@@ -214,18 +293,18 @@ export const useStore = create<State>((set, get) => ({
     const favs = get().favorites;
     const next = favs.includes(key) ? favs.filter((k) => k !== key) : [...favs, key];
     set({ favorites: next });
-    api.setList("favorites", next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
+    api.setList("favorites", next).catch((e) => get().notify(t("error.saveList", { error: (e as Error).message }), "error"));
   },
 
   togglePin: (path) => {
     const pins = get().pins;
     const next = pins.includes(path) ? pins.filter((p) => p !== path) : [...pins, path];
     set({ pins: next });
-    api.setList("watch", next).catch((e) => get().notify(`收藏保存失败：${(e as Error).message}`, "error"));
+    api.setList("watch", next).catch((e) => get().notify(t("error.saveList", { error: (e as Error).message }), "error"));
   },
 
   setUnlock: (on) => {
-    api.setUnlock(on).catch((e) => get().notify(`设置失败：${(e as Error).message}`, "error"));
+    api.setUnlock(on).catch((e) => get().notify(t("error.setting", { error: (e as Error).message }), "error"));
   },
 
   fetchEvals: async (exprs) => {
@@ -250,13 +329,14 @@ export const useStore = create<State>((set, get) => ({
     try {
       await api.setVar(path, value);
     } catch (e) {
-      get().notify(`修改失败：${(e as Error).message}`, "error");
+      get().notify(t("error.setVar", { error: (e as Error).message }), "error");
     }
   },
 
   setPanel: (panel) => {
     localStorage.setItem("mimir.panel", panel ?? "");
-    set({ panel });
+    if (panel) localStorage.setItem("mimir.panel.last", panel);
+    set(panel ? { panel, lastPanel: panel } : { panel });
   },
 
   open: (key) => {
@@ -274,6 +354,19 @@ export const useStore = create<State>((set, get) => ({
 
   setView: (view) => set({ view }),
   setDepth: (depth) => set({ depth }),
+
+  // A new order lays the canvas out again (once per order): the old picture stays
+  // until the new one is ready; the canvas keeps the scene in view where it was.
+  setOrder: async (order) => {
+    localStorage.setItem("mimir.order", order);
+    set({ order });
+    const gen = loadGeneration;
+    const pending = layoutFor(shownOrder(get()), get());
+    set({ relayout: true });
+    const { positions, groups } = await pending;
+    if (gen !== loadGeneration || shownOrder(get()) !== shownOrder({ order, names: get().names })) return;
+    set({ positions, groups, relayout: false });
+  },
 
   // Picking a node is looking somewhere else than the game: following pauses,
   // so the next line the game plays does not pull the view away. 「当前」 resumes it.
@@ -293,11 +386,16 @@ export const useStore = create<State>((set, get) => ({
   setInsets: (insets) => set({ insets }),
   focus: (key) => set((s) => ({ focusKey: key, focusTick: s.focusTick + 1 })),
   setFollow: (on) => set({ follow: on }),
+  // An error stays longer: it may say what to do next.
   notify: (text, level = "info") => {
     const id = Date.now();
     set({ toast: { text, level, id } });
-    window.setTimeout(() => {
-      if (get().toast?.id === id) set({ toast: null });
-    }, 4000);
+    window.setTimeout(
+      () => {
+        if (get().toast?.id === id) set({ toast: null });
+      },
+      level === "error" ? 8000 : 4000,
+    );
   },
+  dismissToast: () => set({ toast: null }),
 }));

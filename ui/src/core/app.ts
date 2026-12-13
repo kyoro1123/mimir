@@ -8,6 +8,7 @@ import type { Node } from "./graph";
 import { Library } from "./library";
 import { Project } from "./project";
 import { GameSession } from "./session";
+import { t } from "../i18n";
 
 const listeners = new Set<(m: LiveMsg) => void>();
 const broadcast = (m: LiveMsg) => listeners.forEach((l) => l(m));
@@ -38,7 +39,7 @@ function statusMsg(): LiveMsg {
 }
 
 function need(): GameSession {
-  if (!session) throw new Error("没有打开游戏");
+  if (!session) throw new Error(t("error.noGame"));
   return session;
 }
 
@@ -78,7 +79,7 @@ export const app = {
   openGame: (root: string) =>
     serial(async () => {
       const lib = await library;
-      if (!lib.get(root)) throw new Error("不在游戏库里");
+      if (!lib.get(root)) throw new Error(t("error.notInLibrary"));
       await openGame(lib, root);
     }),
 
@@ -96,13 +97,13 @@ export const app = {
     }),
 
   confirmRemove: (name: string) =>
-    ask(`从游戏库移除「${name}」？\n游戏和存档不受影响。`, { title: "Mimir", kind: "warning", okLabel: "移除", cancelLabel: "取消" }),
+    ask(t("games.removeAsk", { name }), { title: "Mimir", kind: "warning", okLabel: t("games.remove"), cancelLabel: t("games.cancel") }),
 
-  pickFolder: () => open({ directory: true, title: "选择 Ren'Py 游戏文件夹" }),
+  pickFolder: () => open({ directory: true, title: t("games.pickFolder") }),
 
   launch: async () => {
     const exe = await need().project.launchTarget();
-    if (!exe) throw new Error("找不到游戏的启动程序");
+    if (!exe) throw new Error(t("error.noExe"));
     await invoke("launch", { exe });
   },
 
@@ -127,7 +128,7 @@ export const app = {
   node: async (key: string): Promise<NodeDetail> => {
     const s = need();
     const n = s.project.graph?.nodes.get(key);
-    if (!n) throw new Error("没有这个节点");
+    if (!n) throw new Error(t("error.noNode"));
     return { ...card(n), beats: n.beats };
   },
 

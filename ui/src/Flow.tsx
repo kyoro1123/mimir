@@ -256,6 +256,33 @@ export function Flow() {
     [positions, rf, insets, width, height, centerOn],
   );
 
+  // A new layout (another order, a new version of the story) moves every scene:
+  // the one being looked at stays where it was on screen, so the view does not
+  // land somewhere unrelated. That is the picked scene, else the game's, else
+  // whatever was nearest the middle.
+  const laidOut = useRef(positions);
+  useEffect(() => {
+    const before = laidOut.current;
+    laidOut.current = positions;
+    if (!before || !positions || before === positions) return;
+    const { x, y, zoom } = rf.getViewport();
+    const s = useStore.getState();
+    let key = [s.selected, s.status.current].find((k) => k && before[k] && positions[k]);
+    if (!key) {
+      const cx = (insets.left + width - insets.right) / 2 / zoom - x / zoom;
+      const cy = height / 2 / zoom - y / zoom;
+      let best = Infinity;
+      for (const [k, p] of Object.entries(before)) {
+        const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+        if (positions[k] && d < best) [best, key] = [d, k];
+      }
+    }
+    if (!key) return;
+    const a = before[key];
+    const b = positions[key];
+    void rf.setViewport({ x: x + (a.x - b.x) * zoom, y: y + (a.y - b.y) * zoom, zoom });
+  }, [positions, rf, insets, width, height]);
+
   // Follow the game: its node comes into view when it moves on.
   const lastCentered = useRef<string | null>(null);
   useEffect(() => {

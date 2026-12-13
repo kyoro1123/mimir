@@ -5,6 +5,7 @@ import { Clapperboard, Flag, MessageSquare, Repeat, Split } from "lucide-react";
 import { Count } from "./Count";
 import type { StoryNode } from "./api";
 import { Thumb } from "./Thumb";
+import { useT } from "./i18n";
 
 type CardData = {
   node: StoryNode;
@@ -31,6 +32,7 @@ function Cover({ node, hue }: { node: StoryNode; hue: number | null }) {
 }
 
 function NodeCardImpl({ data }: NodeProps<CardNode>) {
+  const t = useT();
   const compact = useViewportStore((s) => s.transform[2] < COMPACT_BELOW);
   const { node, current, visited, dim } = data;
   const cls = [
@@ -50,10 +52,14 @@ function NodeCardImpl({ data }: NodeProps<CardNode>) {
         <div className="card-title">{node.title}</div>
         {!compact && (
           <div className="card-meta">
-            {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} />}
+            {node.lines > 0 && <Count icon={MessageSquare} n={node.lines} tip={t("count.lines", { n: node.lines })} />}
             {node.choices > 0 && (
               <span className={node.keyChoices ? "key" : ""}>
-                <Count icon={Split} n={node.choices} tip={node.keyChoices ? `${node.keyChoices} 个改的变量在别处被判断` : undefined} />
+                <Count
+                  icon={Split}
+                  n={node.choices}
+                  tip={[t("count.choices", { n: node.choices }), ...(node.keyChoices ? [t("card.keyChoices", { n: node.keyChoices })] : [])].join("\n")}
+                />
               </span>
             )}
             {node.loop && <Repeat size={12} />}

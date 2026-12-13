@@ -11,16 +11,19 @@ import { Background, MarkerType, ReactFlow, useReactFlow, useViewportStore, type
 import { edgeLabel, nodeTypes, useHighlight, useHues } from "./Flow";
 import { layoutLocal, NODE_H, NODE_W, type Positions } from "./layout";
 import type { CardNode } from "./NodeCard";
-import { useStore } from "./store";
+import { arrangementOf, shownOrder, useStore } from "./store";
+import { useT } from "./i18n";
 
 type Local = { focus: string; depth: number; positions: Positions; keys: string[] };
 
 export function LocalFlow() {
+  const t = useT();
   const nodes = useStore((s) => s.nodes);
   const visited = useStore((s) => s.visited);
   const current = useStore((s) => s.status.current);
   const selected = useStore((s) => s.selected);
   const depth = useStore((s) => s.depth);
+  const order = useStore(shownOrder);
   const select = useStore((s) => s.select);
   const edge = useStore((s) => s.edge);
   const pickEdge = useStore((s) => s.pickEdge);
@@ -32,10 +35,11 @@ export function LocalFlow() {
   const focusTick = useStore((s) => s.focusTick);
   const focusKey = useStore((s) => s.focusKey);
   const [local, setLocal] = useState<Local | null>(null);
+  const follow = useStore((s) => s.follow);
   const [anchor, setAnchor] = useState(current);
   useEffect(() => {
-    if (current && !local?.keys.includes(current)) setAnchor(current);
-  }, [current, local]);
+    if (follow && current && !local?.keys.includes(current)) setAnchor(current);
+  }, [follow, current, local]);
   useEffect(() => {
     if (focusKey) setAnchor(focusKey);
   }, [focusTick, focusKey]);
@@ -47,11 +51,12 @@ export function LocalFlow() {
   useEffect(() => {
     if (!focus || !nodes[focus]) return setLocal(null);
     let alive = true;
-    void layoutLocal(nodes, focus, depth).then((l) => alive && setLocal({ ...l, focus, depth }));
+    const arranged = arrangementOf(order, useStore.getState());
+    void layoutLocal(nodes, focus, depth, arranged).then((l) => alive && setLocal({ ...l, focus, depth }));
     return () => {
       alive = false;
     };
-  }, [nodes, focus, depth]);
+  }, [nodes, focus, depth, order]);
 
   // The node in focus in the middle, zoomed out (up to 1:1) far enough to
   // show its neighbourhood: after every refocus, depth change or resize.
@@ -110,7 +115,7 @@ export function LocalFlow() {
     );
   }, [local, nodes, lit]);
 
-  if (!focus) return <div className="empty">选中一个节点</div>;
+  if (!focus) return <div className="empty">{t("view.pick")}</div>;
   if (!local) return null;
 
   return (

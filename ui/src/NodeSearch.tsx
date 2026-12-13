@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useStore } from "./store";
+import { useT } from "./i18n";
 
 export function NodeNav() {
+  const t = useT();
   const nodes = useStore((s) => s.nodes);
   const open = useStore((s) => s.open);
   const go = useStore((s) => s.go);
@@ -34,23 +36,24 @@ export function NodeNav() {
 
   return (
     <div className="nav">
-      <button className="icon" disabled={!canBack} onClick={() => go(-1)} data-tip="后退">
+      <button className="icon" disabled={!canBack} onClick={() => go(-1)} data-tip={t("nav.back")}>
         <ArrowLeft size={16} />
       </button>
-      <button className="icon" disabled={!canForward} onClick={() => go(1)} data-tip="前进">
+      <button className="icon" disabled={!canForward} onClick={() => go(1)} data-tip={t("nav.forward")}>
         <ArrowRight size={16} />
       </button>
       <div className="search-box">
         <input
           className="search-input"
           value={query}
-          placeholder="搜索节点"
+          placeholder={t("nav.search")}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && results[0]) choose(results[0].key);
             else if (e.key === "Escape") setQuery("");
           }}
         />
+        {q && !results.length && <div className="dropdown muted none">{t("nav.noResults")}</div>}
         {results.length > 0 && (
           <div className="dropdown">
             {results.map((n) => (

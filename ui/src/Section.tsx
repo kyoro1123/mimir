@@ -14,12 +14,26 @@ export function useFold(id: string): [boolean, () => void] {
   return [open, toggle];
 }
 
-export function SectionHead({ title, n, open, onToggle }: { title: string; n: number; open: boolean; onToggle: () => void }) {
+export function SectionHead({
+  title,
+  n,
+  note,
+  open,
+  onToggle,
+}: {
+  title: string;
+  n: number;
+  /** Said quietly after the count. */
+  note?: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <button className="section-head" onClick={onToggle}>
       <Chevron size={12} />
       {title} <span className="count">{n}</span>
+      {note && <span className="note">· {note}</span>}
     </button>
   );
 }
