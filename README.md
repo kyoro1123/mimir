@@ -2,158 +2,156 @@
 
 <h1 align="center">Mimir</h1>
 
-<p align="center">Ren'Py 游戏的剧情流程图和攻略工具</p>
+<p align="center">A story map and walkthrough helper for Ren'Py games</p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/kyoro1123/mimir?label=%E4%B8%8B%E8%BD%BD" alt="下载"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/kyoro1123/mimir?label=download" alt="Download"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-blue" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/Ren'Py-8-ff7ea7" alt="Ren'Py 8">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/kyoro1123/mimir" alt="MIT"></a>
 </p>
 
-<p align="center"><img src="docs/images/overview.png" alt="Mimir 主界面"></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a></p>
 
-Mimir 从已发布的 Ren'Py 游戏里读出剧情结构，画成流程图。游戏运行时，它显示你当前在哪个场景，可以把游戏跳到任意场景，也可以查看和修改变量。适合想看完所有分支的玩家。不需要游戏源代码。
+<p align="center"><img src="docs/images/hero.png" alt="Mimir"></p>
 
-[下载](../../releases/latest)：Windows 便携版，解压即用。
+Mimir reads the story of a released Ren'Py game and draws it as a map: every scene, every choice, and where each one leads. While the game runs, it shows where you are, takes the game to any scene, and lets you read and change its variables. It is for players who want to see every branch. No source code needed.
 
-## 功能
+[Download](../../releases/latest): a portable Windows build, unzip and run.
 
-### 流程图
+## Features
 
-一个场景是一张卡片，标着台词数和选择数。同一段剧情的场景框在一起。选项、条件、界面按钮各用不同的线；玩过的场景会标出来，以前玩过的也算。点一条线，线上会写出走这条路要做的选择或要满足的条件。
+### The map
 
-大游戏的地图会很大：右下角的小地图标出你在看的位置（蓝）和游戏所在的位置（琥珀）。
+Each scene is a card with its picture, how many lines it has and how many choices. Scenes that belong together sit in one frame. Menu choices, conditions and screen buttons are different kinds of lines; scenes you have played are lit, including ones played before Mimir. Click a line to see the choice or the condition on it.
 
-<p align="center"><img src="docs/images/map.png" alt="流程图"></p>
+A big game makes a big map: the minimap in the corner shows where you are looking (blue) and where the game is (amber). The local view shows one scene with 1–3 steps of what leads to it and where it leads.
 
-<p align="center"><img src="docs/images/edge.png" alt="点一条线"></p>
+While you play, Mimir follows the game: the details show the current scene, and the map moves only when it goes off screen. Pick another scene and following pauses, so the game does not pull you away; the Locate button goes back to the game and follows again. The **?** in the top bar explains the colours, the lines and the mouse.
 
-### 局部图和跳转
+### Read it like a walkthrough
 
-局部图只显示一个场景前后 1–3 层，线上写着走这条路要做的选择或要满足的条件。
+<p align="center"><img src="docs/images/walkthrough.png" alt="Story order"></p>
 
-游戏推进时，Mimir 跟着游戏走：右侧详情换成当前场景，流程图在它跑出画面时才移过去。点开别的场景就停下跟随，免得看着看着被拉走；点「当前」按钮回到游戏所在的位置，继续跟随。
+The scenes panel on the left lists every scene as a picture card. The order, set from the canvas toolbar, applies to the map and the list alike:
 
-在右侧详情里点 ▶，游戏就跳到这个场景（在流程图上双击场景也可以）。跳转前请看下面的[跳转须知](#跳转须知)。
+- **Story order** (the default): as it plays, like a written walkthrough. A scene comes after every scene that leads to it; each choice is followed by its branch, a thin rule marks where branches meet, and branches that never reach the latest story (bad endings and such) are marked red. On the map, the main line runs straight down.
+- **By name**: scenes whose names start alike, together, framed by name on the map. Only offered when a game's names follow its story.
+- **Script order**: the order the author wrote them in.
 
-### 场景详情和变量
+Starred scenes sit on top. Click a card to open the scene; when the game moves on, the list scrolls to it.
 
-场景详情列出能去哪些场景、要选什么、需要什么条件，条件现在是否满足（绿 / 红）。剧情菜单里每个选项改了哪些变量，这些变量在哪些场景被用到，也会列出来。
+### See why a route is locked, then jump in
 
-<p align="center"><img src="docs/images/details.png" alt="场景详情"></p>
+<p align="center"><img src="docs/images/locked.png" alt="Scene details"></p>
 
-变量面板可以查看和修改游戏变量，字典和对象可以展开。可以按名字过滤，也可以搜索变量里的内容（能搜游戏里的中文）。常看的变量可以收藏在顶部。
+The details list where a scene leads, the choice to pick for each way, and the conditions behind it, with whether each one holds right now (green or red). Hover a variable for its value. For each menu choice, you also see what it changes and which scenes check it later.
 
-<p align="center"><img src="docs/images/variables.png" alt="变量面板"></p>
+Click ▶ and the game jumps to the scene (a double click on the map does the same). Read [Before you jump](#before-you-jump) first: the first time, Mimir shows it too.
 
-### 场景面板
+### Change what the story checks
 
-地图太大、靠眼睛找不到时，打开左边的场景面板：所有场景排成一列大图卡片，可以一个一个往下翻。收藏的场景在最上面。
+<p align="center"><img src="docs/images/vars.png" alt="Variables"></p>
 
-流程图左上角的工具条可以换排序，流程图和场景面板一起变：
+The variables panel reads and edits the game's variables while it runs: click a value to change it, open lists, dicts and objects. Filter by name, or search inside the values (in any language the game uses). Star the ones you watch to keep them on top.
 
-- 故事顺序（默认）：按玩的先后，像文字攻略：一个场景排在通向它的场景后面；每个选项一行，下面接着它的支线，几条支线汇合处有一条细线，然后回到主线；走不到后面剧情的支线（坏结局等）标红。流程图上主线拉成一条直线。
-- 按名字：名字开头相同的场景放在一起，流程图上也按名字分组。只在作者命名有规律的游戏里出现。
-- 剧本顺序：作者在脚本里写的先后，流程图上同一个文件里相邻又相关的场景框在一起。
+### And more
 
-点一张卡片，右侧显示详情，流程图移过去；游戏往下走时，面板也会滚到当前场景。
+<p align="center"><img src="docs/images/more.png" alt="And more"></p>
 
-<p align="center"><img src="docs/images/scenes.png" alt="场景面板"></p>
+- Unlock choices (the lock in the top bar): menu choices whose conditions are not met can be picked too. Remembered per game, never written to a save.
+- Search scenes by title or label; back and forward (or the mouse side buttons) through the scenes you looked at.
+- English and Chinese, English by default; switch in the top bar.
 
-### 其他
+## Getting started
 
-- 解锁选项（顶栏的锁）：剧情菜单里条件不满足、被锁住的选项也可以选。每个游戏单独记住开关，不会写进存档。
-- 按标题或 label 搜索场景；← → 或鼠标侧键在看过的场景之间前进后退。
-- 界面有英文和中文，默认英文，顶栏右侧的按钮切换。
+1. Download `Mimir-<version>-windows-x64.zip` from [Releases](../../releases/latest) and unzip it.
+2. Run `Mimir.exe` and add the game's folder (the one with `game/` in it).
+3. Click Launch game. The first connection reads the story; after that the map is there even with the game closed.
 
-## 使用
+Requires Windows 10 or 11 with the WebView2 Runtime (built into Windows 11; Mimir offers the download if it is missing). Tested with Ren'Py 8 games.
 
-1. 从 [Releases](../../releases/latest) 下载 `Mimir-<版本>-windows-x64.zip` 并解压。
-2. 运行 `Mimir.exe`，添加游戏文件夹（包含 `game/` 的那一层）。
-3. 点「启动游戏」。第一次连接时会读取剧情结构，之后不开游戏也能看流程图。
+The library and caches live in `data/` beside `Mimir.exe`, so the whole folder can be moved. Without `data/`, Mimir uses `%LOCALAPPDATA%\Mimir\`.
 
-系统要求：Windows 10 / 11，需要 WebView2 运行时（Windows 11 自带，缺少时 Mimir 会提示下载）。目前在 Ren'Py 8 的游戏上测试过。
+### Before you jump
 
-游戏库和缓存保存在 `Mimir.exe` 旁边的 `data/` 文件夹里，整个文件夹可以直接移动。如果删掉了 `data/`，会改用 `%LOCALAPPDATA%\Mimir\`。
+A jump is forced: the game starts the scene right away, with the variables as they are, and the story and code before it are skipped. So it can go wrong, more often in games built like RPGs (Neon Sins, for one):
 
-### 跳转须知
+- Ren'Py shows an exception: jump to a scene a little earlier and play on from there (skip or make the choices).
+- The game gets stuck: restart it, and again come in from a scene nearby.
+- The scene is not right (it depends on earlier affection or flags): set those variables first, then jump.
 
-跳转是强制的：游戏直接从目标场景的开头开始，变量保持跳转前的样子，前面本该运行的剧情和代码都被跳过了。所以有时会出问题，做成 RPG 的游戏（比如 Neon Sins）尤其常见：
+After a jump, save to a new slot rather than over your progress.
 
-- Ren'Py 报 Exception：换一种进入方式，先跳到它前面临近的场景，再正常往下玩（快进或做选择）进入。
-- 游戏卡住不动：重启游戏，同样从临近的场景进入。
-- 场景内容不对（比如依赖之前的好感或标记）：先在变量面板里把变量改好，再跳转。
+### What Mimir puts in the game folder
 
-### Mimir 会在游戏文件夹里放什么
+Mimir talks to the game through a small agent. Adding a game puts `zz_mimir.rpy` and `mimir_agent.py` into its `game/` folder; while the game runs, `mimir_agent.json` and Ren'Py's compiled files appear beside them.
 
-Mimir 和游戏之间通过一个小程序（Agent）通信。添加游戏后，Mimir 会在游戏的 `game/` 文件夹里放入 `zz_mimir.rpy` 和 `mimir_agent.py`；游戏运行时还会生成 `mimir_agent.json` 和 Ren'Py 的编译文件。
+- The agent serves on `127.0.0.1` only, with a new access token each launch: no other computer can reach it.
+- It writes no saves and puts nothing in the saves folder. Jumps and changed variables affect only the running game; save if you want to keep them.
+- Removing the game from Mimir's library deletes these files.
 
-- Agent 在游戏进程里开一个本地 HTTP 服务，只监听 `127.0.0.1`，每次启动生成新的访问令牌，其他电脑访问不到。
-- Agent 不写存档，也不往存档目录里放东西。跳转和改变量只影响正在运行的游戏，想保留改过的变量需要自己存档。
-- 从 Mimir 的游戏库移除游戏时，这些文件会全部删除。
+### Known limits
 
-### 已知限制
+- A condition that calls the game's own functions (common in RPG-like games) shows the function's name, not the rule inside it.
+- Custom screens whose buttons come from data (maps, free roam) cannot be followed to their scenes. Those scenes show up as entries of their own and can still be jumped to.
 
-- 条件里如果调用了游戏自己写的函数（RPG 类游戏常见），只能显示函数名，看不到具体规则。
-- 用数据生成按钮的自定义界面（地图、自由探索等），Mimir 分析不出它们通往哪些场景。这些场景会作为单独的入口显示，仍然可以跳转。
+## FAQ
 
-## 常见问题
+**How do I tell whether a game is made with Ren'Py?**
+Open its folder: a `game` folder holding `.rpa` or `.rpyc` files means Ren'Py, usually with a `renpy` folder beside it. Games made with RPG Maker, Unity and other engines do not work.
 
-**怎么知道一个游戏是不是 Ren'Py 做的？**
-打开游戏文件夹，如果有一个 `game` 文件夹，里面有 `.rpa` 或 `.rpyc` 结尾的文件，就是 Ren'Py 游戏，通常旁边还有一个 `renpy` 文件夹。RPG Maker、Unity 等引擎做的游戏不能用。
+**Windows says "Windows protected your PC", or the antivirus warns.**
+Mimir is not code-signed, so Windows does not know it. Click "More info", then "Run anyway". The source is all here, to read or build yourself.
 
-**第一次打开时 Windows 提示"Windows 已保护你的电脑"，或者杀毒软件报警？**
-Mimir 没有购买数字签名，Windows 不认识它，所以会弹出这个提示。点"更多信息"→"仍要运行"即可。源码都在这个仓库里，不放心可以自己检查或编译。
+**It keeps saying "Waiting for the game".**
+Add the game in Mimir first, then start the game. If the game was already running when you added it, restart it once. Launching from Mimir, Steam or the game's own exe all work.
 
-**状态一直显示"等待游戏启动"，连不上？**
-先在 Mimir 里添加游戏，再启动游戏。如果添加游戏时游戏已经开着，关掉重新启动一次。从 Mimir 的「启动游戏」按钮、Steam 或游戏自己的 exe 启动都可以。
+**Windows 10 asks for WebView2.**
+Open the download page it offers, install the WebView2 Runtime, then start Mimir again.
 
-**Windows 10 上提示需要 WebView2？**
-按提示打开下载页面，安装 WebView2 运行时后再打开 Mimir。
+**Can I save after a jump or a change?**
+Yes, but that save carries the jumped state, and the story after it may differ from normal play. Use a new slot rather than your own progress.
 
-**跳转或改变量之后可以存档吗？**
-可以，但这个存档带着跳转后的状态，后面的剧情可能和正常游玩不一样。建议存到新的存档位，不要覆盖原来的进度。
+**The scene names mean nothing to me. How do I find a scene?**
+Scenes are cut at the labels the author wrote, often terse English. Open the scenes panel and read it in story order: the main line with each choice's branch, picture by picture. Zooming in on the map shows the pictures too.
 
-**流程图里的场景名看不懂，怎么找想看的画面？**
-场景是按游戏作者自己起的 label 名划分的，名字往往是随手起的英文缩写。打开左边的场景面板，按故事顺序看主线和各个选项的支线，看图一个一个往下翻；在流程图上放大也能看到缩略图。
+**The game shows an error.**
+See [Before you jump](#before-you-jump). To report a problem, send the `traceback.txt` Ren'Py writes into the game folder, with the game's name and version, to [Issues](../../issues). Some encrypted or modified games cannot be read; reports about those help too.
 
-**游戏报错了怎么办？**
-先看上面的[跳转须知](#跳转须知)。如果想反馈问题，Ren'Py 报错时会在游戏文件夹里生成 `traceback.txt`，把它和游戏名、版本号一起发到 [Issues](../../issues) 就好。有些加密过或改过引擎的游戏，Mimir 可能读不出来，也欢迎反馈。
+**How do I uninstall completely?**
+Remove the game from the game menu in Mimir's top bar (that deletes what Mimir put in the game folder), then delete Mimir's folder. If Mimir is already gone, the few files left in the game's `game` folder do no harm and can be deleted by hand: `zz_mimir.rpy`, `zz_mimir.rpyc`, `mimir_agent.py`, `mimir_agent.json`.
 
-**怎么完全卸载？**
-先在 Mimir 顶栏左边的游戏名下拉菜单里移除游戏，这会删掉放进游戏文件夹的文件；然后删掉 Mimir 的整个文件夹。如果直接删了 Mimir，游戏文件夹里留下的几个文件不影响游戏，也可以手动删掉：`game` 里的 `zz_mimir.rpy`、`zz_mimir.rpyc`、`mimir_agent.py`、`mimir_agent.json`。
+## Building from source
 
-## 从源码构建
-
-需要 Node.js、Rust（MSVC 工具链）和 WebView2。
+Needs Node.js, Rust (MSVC toolchain) and WebView2.
 
 ```sh
 cd ui
 npm install
-npm run tauri dev      # 开发模式，界面改动会热更新
-npm test               # 测试（vitest）
-npm run build          # 类型检查和前端构建
-npm run release        # 打包到 ui/release/Mimir-<版本>-windows-x64.zip
+npm run tauri dev      # development, the interface reloads as you edit
+npm test               # tests (vitest)
+npm run build          # type check and front-end build
+npm run release        # pack ui/release/Mimir-<version>-windows-x64.zip
 ```
 
-开发版和发布版不能同时运行：两者共用 WebView2 的数据目录，后启动的那个会直接退出。
+The development and release builds cannot run at once: they share WebView2's data folder, and the second one quits.
 
-## 项目结构
+## Project layout
 
 ```
-agent/          游戏内的 Agent（兼容 Python 2.7 / 3，只用标准库）：导出剧情结构、上报位置、跳转、读写变量
-ui/             Mimir 应用（Tauri 2、React、xyflow、ELK.js）
-  src/          界面
-  src/core/     游戏库、剧情图构建、和 Agent 通信、缩略图
-  src-tauri/    Rust 外壳：数据目录、启动游戏、窗口效果
-docs/           设计文档和 README 截图
+agent/          the in-game agent (Python 2.7 and 3, standard library only): exports the story, reports where the game is, jumps, reads and writes variables
+ui/             the Mimir app (Tauri 2, React, xyflow, ELK.js)
+  src/          the interface; locales/ holds its English and Chinese
+  src/core/     the game library, building the story graph, the agent link, thumbnails
+  src-tauri/    the Rust shell: data folder, launching the game, window effects
+docs/           the design document and the README's images
 ```
 
-剧情图怎么生成、场景怎么分组、Agent 怎么工作，见 [docs/system-design.md](docs/system-design.md)。
+How the story graph is built, how scenes are grouped and ordered, and how the agent works: [docs/system-design.md](docs/system-design.md) (in Chinese).
 
-提交代码时请不要包含游戏的导出、脚本或素材；截图只用可以公开展示的画面。本地测试用的游戏可以放在 `testgames/`，这个目录已被忽略。
+Please keep game exports, scripts and assets out of commits, and use only pictures fit to show publicly. Games for local testing can go in `testgames/`, which git ignores.
 
-## 许可证
+## License
 
 [MIT](LICENSE)
