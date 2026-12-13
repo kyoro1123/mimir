@@ -12,6 +12,8 @@ release/
 
 # Local test games & caches — never commit game content
 testgames/
+# Raw captures behind the README posters: they show game art, kept locally only
+docs/images/raw/
 
 # OS / editors
 .DS_Store
