@@ -1,6 +1,6 @@
 [package]
 name = "mimir"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mimir: walkthrough helper for Ren'Py games"
 license = "MIT"
 edition = "2024"
