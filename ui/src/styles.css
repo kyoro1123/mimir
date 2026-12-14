@@ -298,13 +298,28 @@ button.fold-all { padding: 0 2px; color: var(--muted); }
 .toast.error { color: var(--no); }
 .toast { cursor: pointer; }
 
-/* the first jump's note: over a dimmed window, in the middle */
-.scrim { position: fixed; inset: 0; z-index: 55; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
-.dialog { width: 420px; padding: 20px 22px 16px; border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 10px; }
-.dialog h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.dialog p { margin: 0; line-height: 1.6; }
-.dialog-scene { font-weight: 600; color: var(--accent); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+/* the first jump's note: over a dimmed window, in the middle; the scene's picture on top */
+.scrim { position: fixed; inset: 0; z-index: 55; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); animation: fade-in 0.12s ease-out; }
+.dialog {
+  width: 440px; overflow: hidden; border-radius: var(--r-lg); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-lg); animation: rise-in 0.16s ease-out;
+}
+/* without a picture (none, or not made yet) just the heading; the picture opens it up once it is there */
+.dialog-hero { position: relative; height: 64px; }
+.dialog-hero img { display: none; }
+.dialog-hero:has(img[src]) { height: auto; aspect-ratio: 16 / 9; }
+.dialog-hero img[src] { display: block; width: 100%; height: 100%; object-fit: cover; }
+.dialog-hero:has(img[src])::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, var(--surface)); }
+.dialog-heading { position: absolute; left: 20px; right: 20px; bottom: 6px; z-index: 1; display: flex; flex-direction: column; gap: 2px; }
+.dialog-heading .small { color: var(--muted); }
+.dialog-heading h3 { margin: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-points { list-style: none; margin: 0; padding: 12px 20px 4px; display: flex; flex-direction: column; gap: 10px; }
+.dialog-points li { display: flex; gap: 10px; line-height: 1.55; }
+.dialog-points svg { margin-top: 3px; color: var(--muted); }
+.dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 20px 18px; }
+.dialog-actions .muted { margin-right: auto; }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 
 /* help: the map's colours and lines, and what the mouse does */
 .help { position: relative; }

@@ -22,11 +22,11 @@ export const en = {
   "help.sideButtons": "Mouse side buttons: back and forward",
   "help.pan": "Drag to move, wheel to zoom",
 
-  "jump.title": "Before you jump",
-  "jump.body":
-    "The game starts this scene right away, with the variables as they are now: the story and code before it are skipped. So a scene can error or get stuck. On an error, jump to a scene a little earlier and play on from there; if it gets stuck, restart the game.",
-  "jump.save": "After jumping, save to a new slot: don't overwrite your progress.",
-  "jump.once": "This note shows only once.",
+  "jump.title": "Jump to",
+  "jump.skip": "The game starts this scene now, with your variables as they are. The story before it is skipped.",
+  "jump.error": "If Ren'Py shows an error, click Ignore, or jump to a scene a little earlier. If it gets stuck, restart the game.",
+  "jump.save": "Afterwards, save to a new slot, not over your progress.",
+  "jump.once": "Shown only once",
   "jump.go": "Jump",
 
   "status.reading": "Reading the story…",
