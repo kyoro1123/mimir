@@ -62,14 +62,12 @@ type State = {
   focusTick: number;
   focusKey: string | null;
   toast: { text: string; level: "error" | "info"; id: number } | null;
-  /** A jump waiting for the player to read, once, what jumping does. */
-  pendingJump: string | null;
+  /** Where a jump goes, till the game gets there. */
+  jumping: string | null;
 
   load: () => Promise<void>;
-  /** Jump the game to a node; reports the outcome as a toast. The first time, it asks first. */
+  /** Jump the game to a node; reports a failure as a toast. */
   jumpTo: (key: string) => Promise<void>;
-  /** Answer to the first jump's note: go ahead, or not. */
-  answerJump: (go: boolean) => void;
   dismissToast: () => void;
   loadLibrary: () => Promise<void>;
   onLive: (m: LiveMsg) => void;
@@ -141,7 +139,7 @@ function layoutFor(o: Order, s: Story): Promise<Layout> {
 const NO_STORY = {
   version: null, nodes: {}, sceneGroups: [], names: null, positions: null, groups: [], visited: new Set<string>(),
   favorites: [], pins: [], evals: {}, varValues: {}, selected: null, edge: null, history: [], hIndex: -1, focusKey: null,
-  relayout: false, pendingJump: null,
+  relayout: false, jumping: null,
 } satisfies Partial<State>;
 
 // Each load() supersedes earlier ones: layout is async, and a slow load of the
@@ -179,7 +177,7 @@ export const useStore = create<State>((set, get) => ({
   focusTick: 0,
   focusKey: null,
   toast: null,
-  pendingJump: null,
+  jumping: null,
 
   load: async () => {
     const gen = ++loadGeneration;
@@ -223,23 +221,14 @@ export const useStore = create<State>((set, get) => ({
 
   jumpTo: async (key) => {
     if (!get().status.connected) return; // as the drawer's disabled button: nothing to jump in
-    if (!localStorage.getItem("mimir.jumpNote")) return set({ pendingJump: key });
     try {
       await api.jump(key);
-      // Jumping is going to play there: follow the game from it again.
-      set({ selected: null, edge: null, follow: true });
+      // Jumping is going to play there: follow the game from it again, once
+      // it gets there (till then it is still where it was).
+      set((s) => (s.status.current === key ? { selected: null, edge: null, follow: true } : { jumping: key }));
     } catch (e) {
       get().notify(t("error.jump", { error: (e as Error).message }), "error");
     }
-  },
-
-  answerJump: (go) => {
-    const key = get().pendingJump;
-    set({ pendingJump: null });
-    // The game gone meanwhile: nothing jumped, so the note is not read yet either.
-    if (!go || !key || !get().status.connected) return;
-    localStorage.setItem("mimir.jumpNote", "read");
-    void get().jumpTo(key);
   },
 
   loadLibrary: async () => {
@@ -256,8 +245,20 @@ export const useStore = create<State>((set, get) => ({
         break;
       }
       case "pos":
-        // A connection lit from the game's own node goes out with it, unless something is picked.
-        set((s) => ({ status: { ...s.status, current: m.key }, varTick: s.varTick + 1, edge: s.selected ? s.edge : null }));
+        set((s) => {
+          // Got where the player jumped, still looking there: follow the game from it.
+          const arrived = m.key === s.jumping && s.selected === s.jumping;
+          const selected = arrived ? null : s.selected;
+          return {
+            status: { ...s.status, current: m.key },
+            varTick: s.varTick + 1,
+            jumping: m.key === s.jumping ? null : s.jumping,
+            selected,
+            follow: arrived || s.follow,
+            // A connection lit from the game's own node goes out with it, unless something is picked.
+            edge: selected ? s.edge : null,
+          };
+        });
         break;
       case "visited":
         set((s) => {

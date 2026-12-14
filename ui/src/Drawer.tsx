@@ -248,15 +248,14 @@ export function Drawer() {
   const [allImages, setAllImages] = useState(false);
 
   // The drawer stays open: it shows the picked node, else where the game is. The
-  // old node stays until the new one is read, so it never flashes empty: also
-  // while there is neither (a jump from the main menu, until the game gets
-  // there). Read again when the story is (a new version): the same scene may
-  // have new lines. What was unfolded folds again only for another scene.
+  // old node stays until the new one is read, so it never flashes empty. Read
+  // again when the story is (a new version): the same scene may have new lines.
+  // What was unfolded folds again only for another scene.
   const want = selected ?? current;
   const wantNode = useStore((s) => (want ? s.nodes[want] : undefined));
   const shownKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!want) return;
+    if (!want) return setDetail(null);
     let alive = true;
     api
       .node(want)
