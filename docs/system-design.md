@@ -1,6 +1,6 @@
 # Mimir 系统设计
 
-> 更新于 2026-12-12。
+> 更新于 2026-12-14。0.3.0 是第一个可用版本，之后项目暂停。宣传图的原始截图、模板和论坛帖子在 `docs/promo/`（只留在本地，不进 git）。
 
 Mimir 是已发布 Ren'Py 游戏的攻略助手：把整个游戏的剧情画成一张可交互的流程图，实时显示玩到了哪里，点任意节点就能让游戏跳过去。
 
@@ -291,7 +291,8 @@ StoryNode {
 
 - `npm run release`（`ui/scripts/release.ps1`）：`tauri build --no-bundle` 生成 `Mimir.exe`，和一个空的 `data/` 一起打成 `ui/release/Mimir-<版本>-windows-x64.zip`。解压即用；有 `data/` 时游戏库和缓存都放在里面，整个文件夹可以随身带走。不出安装包。
 - WebView2：Windows 11 自带。缺失时（部分 Windows 10）启动前弹出系统对话框，提供下载页面。不打包固定版 WebView2（会多出 100 多 MB）。
-- 实测（0.1.0）：exe 7.0 MB，zip 3.5 MB；空游戏库时内存约 220 MB（壳 15 MB，其余是 WebView2 各进程）。第一次 release 构建约 20 分钟。
+- 实测（0.1.0）：exe 7.0 MB，zip 3.5 MB；空游戏库时内存约 220 MB（壳 15 MB，其余是 WebView2 各进程）。第一次 release 构建约 20 分钟，Rust 编译缓存（`CARGO_TARGET_DIR`）约 14 GB，可以删，下次构建重新生成。
+- 实测（0.3.0）：游戏开着时 Mimir 约占 500 MB 到 1 GB 内存，主要是读游戏图片做缩略图。
 - 同一时间只运行一个 Mimir：开发版带调试参数启动时，WebView2 不允许参数不同的第二个实例共用数据目录，后启动的会直接退出。
 
 ## 10. 待办
@@ -303,6 +304,7 @@ StoryNode {
 - 按数据生成按钮的界面（Eternum `neo_choice`、ECHOES 自由探索）留下孤立 label。
 - 分组上限 16 个 label：Eternum 的长线性段会被切开。
 - 局部图里一条边连得很远时，缩放会变得很小。
+- 跳转后的 NameError：变量在运行时的 python 块里才创建（不是 `default`），跳过那段剧情就不存在，例如 Boundaries of Morality 的 `ctime`（`var.rpy` 第 2 行）。试过跳转时补默认值，太重，没做：玩家点报错界面的 Ignore，或从前面的场景跳。导出时代码截到 2000 字符（`mimir_agent.py`），这类块看不全。
 
 ---
 
