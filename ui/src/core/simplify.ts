@@ -9,6 +9,7 @@
 //   2. prune empty roots - entry labels with nothing to show.
 
 import type { OutEdge } from "../api";
+import { push } from "./export";
 import { FLOW_KINDS, type Node, type StoryGraph } from "./graph";
 
 const ROUTER_MAX_FANOUT = 16;
@@ -17,7 +18,7 @@ const flow = (n: Node) => n.out.filter((e) => e.to && FLOW_KINDS.has(e.kind));
 
 function predecessors(nodes: Map<string, Node>): Map<string, string[]> {
   const p = new Map<string, string[]>();
-  for (const [k, n] of nodes) for (const e of flow(n)) p.set(e.to!, [...(p.get(e.to!) ?? []), k]);
+  for (const [k, n] of nodes) for (const e of flow(n)) push(p, e.to!, k);
   return p;
 }
 

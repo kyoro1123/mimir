@@ -18,7 +18,7 @@
 // statement order or breadth-first (reading) order.
 
 import type { Beat, Media, OutEdge, SceneGroup, Step, StoryNode } from "../api";
-import { cmp, has, minBy, type Export, type Stmt } from "./export";
+import { cmp, has, minBy, push, type Export, type Stmt } from "./export";
 
 /** Edge kinds that are story flow; "shared" (a scene called from several places)
  * and "ref" (a label named in code) are annotations on top of it. "screen" is a
@@ -749,12 +749,6 @@ function bfsKeys(nodes: Map<string, Node>): string[] {
     }
   }
   return [...q, ...[...nodes.keys()].filter((k) => !seen.has(k))];
-}
-
-function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
-  const list = m.get(k);
-  if (list) list.push(v);
-  else m.set(k, [v]);
 }
 
 export function buildGraph(ex: Export): StoryGraph {

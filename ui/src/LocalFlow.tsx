@@ -83,7 +83,6 @@ export function LocalFlow() {
         width: NODE_W,
         height: NODE_H,
         selected: k === selected,
-        draggable: false,
         data: { node: nodes[k], current: k === current, visited: visited.has(k), dim: lit ? !lit.node(k) : false, hue: hues.get(k) ?? null },
       })),
     [local, nodes, selected, current, visited, lit, hues],

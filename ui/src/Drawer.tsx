@@ -20,6 +20,7 @@ import {
   Star,
 } from "lucide-react";
 import { Count } from "./Count";
+import { push } from "./core/export";
 import { RE_ASSIGN } from "./core/graph";
 import { Code } from "./Code";
 import { plain } from "./text";
@@ -34,13 +35,15 @@ function stepsOf(e: OutEdge): Step[] {
   return e.cond ? [{ kind: "condition", text: null, cond: e.cond }] : [];
 }
 
+/** What must hold on the way. */
+const condsOf = (e: OutEdge) => stepsOf(e).flatMap((s) => (s.cond ? [s.cond] : []));
+
 type State = "open" | "blocked" | "unknown";
 
 /** Can this way be taken right now? A locked menu choice is open while the unlock helper is on. */
 function wayState(e: OutEdge, evals: Record<string, boolean | null>, unlock: boolean): State {
-  const steps = stepsOf(e);
-  const r = steps.flatMap((s) => (s.cond ? [evals[s.cond]] : []));
-  if (r.some((v) => v === false)) return unlock && steps.some((s) => s.kind === "choice" && s.cond) ? "open" : "blocked";
+  const r = condsOf(e).map((c) => evals[c]);
+  if (r.some((v) => v === false)) return unlock && stepsOf(e).some((s) => s.kind === "choice" && s.cond) ? "open" : "blocked";
   return r.every((v) => v === true) ? "open" : "unknown";
 }
 
@@ -75,7 +78,7 @@ function Conditions({ conds }: { conds: string[] }) {
 function Way({ e, state }: { e: OutEdge; state: State }) {
   const t = useT();
   const steps = stepsOf(e);
-  const conds = steps.flatMap((s) => (s.cond ? [s.cond] : []));
+  const conds = condsOf(e);
   const unlock = useStore((s) => s.status.unlock);
   const setUnlock = useStore((s) => s.setUnlock);
   const picks = steps.filter((s) => s.kind !== "condition" && s.text);
@@ -245,14 +248,15 @@ export function Drawer() {
   const [allImages, setAllImages] = useState(false);
 
   // The drawer stays open: it shows the picked node, else where the game is. The
-  // old node stays until the new one is read, so it never flashes empty. Read
-  // again when the story is (a new version): the same scene may have new lines.
-  // What was unfolded folds again only for another scene.
+  // old node stays until the new one is read, so it never flashes empty: also
+  // while there is neither (a jump from the main menu, until the game gets
+  // there). Read again when the story is (a new version): the same scene may
+  // have new lines. What was unfolded folds again only for another scene.
   const want = selected ?? current;
   const wantNode = useStore((s) => (want ? s.nodes[want] : undefined));
   const shownKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!want) return setDetail(null);
+    if (!want) return;
     let alive = true;
     api
       .node(want)
@@ -278,12 +282,12 @@ export function Drawer() {
   const node = key ? nodes[key] : undefined;
   const routes = (node?.out ?? []).filter((e) => e.to && nodes[e.to]);
   const dests = new Map<string, OutEdge[]>();
-  for (const e of routes) dests.set(e.to!, [...(dests.get(e.to!) ?? []), e]);
+  for (const e of routes) push(dests, e.to!, e);
   const dynamic = (node?.out ?? []).filter((e) => !e.to && e.text).map((e) => e.text!);
   // Menus only: an `if` that just changes a few lines is the author's code, not a choice.
   const choices = (detail?.beats ?? []).filter((b): b is MenuBeat => b.type === "choice");
   const exprs = [
-    ...routes.flatMap((e) => stepsOf(e).flatMap((s) => (s.cond ? [s.cond] : []))),
+    ...routes.flatMap(condsOf),
     ...choices.flatMap((b) => b.items.flatMap((it) => (it.cond ? [it.cond] : []))),
   ];
 

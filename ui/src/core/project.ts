@@ -12,6 +12,7 @@ import { buildInWorker } from "./build";
 import type { Export } from "./export";
 import { baseName, dataRoot, join, readJson, sha1, writeJson } from "./files";
 import type { StoryGraph } from "./graph";
+import { t } from "../i18n";
 
 const AGENT_FILES: [string, string][] = [["zz_mimir.rpy", agentRpy], ["mimir_agent.py", agentPy]];
 // Files the agent and Ren'Py leave behind: removed on uninstall.
@@ -54,7 +55,7 @@ export class Project {
   }
 
   static async open(root: string): Promise<Project> {
-    if (!(await exists(join(root, "game")))) throw new Error(`not a Ren'Py game (no game/ folder): ${root}`);
+    if (!(await exists(join(root, "game")))) throw new Error(t("error.notRenpy", { path: root }));
     const id = (await sha1(root.toLowerCase())).slice(0, 12);
     const dir = join(await dataRoot, "games", `${[...baseName(root)].slice(0, 40).join("")}-${id}`);
     const meta = (await readJson<Partial<Meta>>(join(dir, "meta.json"))) ?? {};

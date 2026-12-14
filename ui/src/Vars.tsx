@@ -186,7 +186,6 @@ function isInside(path: string, outer: string): boolean {
   return path.length > outer.length && path.startsWith(outer) && ".[".includes(path[outer.length]);
 }
 
-/** A path as a trail a player can read: `lucy › sexual_techniques › service › level`. */
 /** A long name wraps where it reads best: after `_`, `.` or `›` (a fixed-width panel has no room to spare). */
 function breakable(name: string) {
   return name.split(/(?<=[_.›])/).map((part, i) => (
@@ -197,6 +196,7 @@ function breakable(name: string) {
   ));
 }
 
+/** A path as a trail a player can read: `lucy › skills › service › level`. */
 function crumbs(path: string): string {
   const parts = (path.match(/^[A-Za-z_]\w*|\.[A-Za-z_]\w*|\[[^\]]+\]/g) ?? [path]).map((p) =>
     p.replace(/^\./, "").replace(/^\[\s*(['"]?)(.*)\1\s*\]$/, "$2"),

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Background, MiniMap, ReactFlow, useReactFlow, useViewportStore, type Edge, type NodeMouseHandler } from "@xyflow/react";
 import type { StoryNode } from "./api";
 import { CANVAS, HUES, line, lineLabel, useFocusRequest, useHighlight, useHues } from "./canvas";
+import { push } from "./core/export";
 import { FLOW_KINDS, NODE_H, NODE_W } from "./layout";
 import { COMPACT_BELOW, type CardNode } from "./NodeCard";
 import type { FrameNode } from "./SceneFrame";
@@ -18,15 +19,11 @@ function hops(nodes: Record<string, StoryNode>, start: string | null, max: numbe
   const dist = new Map<string, number>();
   if (!start || !nodes[start]) return dist;
   const adj = new Map<string, string[]>();
-  const link = (a: string, b: string) => {
-    if (!adj.has(a)) adj.set(a, []);
-    adj.get(a)!.push(b);
-  };
   for (const n of Object.values(nodes))
     for (const e of n.out)
       if (e.to && FLOW_KINDS.has(e.kind)) {
-        link(n.key, e.to);
-        link(e.to, n.key);
+        push(adj, n.key, e.to);
+        push(adj, e.to, n.key);
       }
   dist.set(start, 0);
   let frontier = [start];
@@ -74,7 +71,6 @@ export function Flow() {
       position: { x: g.x, y: g.y },
       width: g.w,
       height: g.h,
-      draggable: false,
       selectable: false,
       focusable: false,
       zIndex: -1,
@@ -93,7 +89,6 @@ export function Flow() {
       width: NODE_W,
       height: NODE_H,
       selected: n.key === selected,
-      draggable: false,
       data: {
         node: n,
         current: n.key === current,
@@ -226,7 +221,6 @@ export function Flow() {
   useEffect(() => {
     if (follow) lastCentered.current = null;
   }, [follow]);
-
 
   // Focus requests from outside the canvas: the node comes into view.
   const centerRef = useRef(centerOn);

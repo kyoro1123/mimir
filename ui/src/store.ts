@@ -101,6 +101,9 @@ type State = {
   setOrder: (order: Order) => void;
 };
 
+/** The list with `x` taken out if it is there, else added at the end. */
+const toggled = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
 /** The order in use: by name only where names follow the story. */
 export const shownOrder = (s: { order: Order; names: State["names"] }): Order =>
   s.order === "names" && !s.names ? "story" : s.order;
@@ -291,15 +294,13 @@ export const useStore = create<State>((set, get) => ({
   },
 
   toggleFavorite: (key) => {
-    const favs = get().favorites;
-    const next = favs.includes(key) ? favs.filter((k) => k !== key) : [...favs, key];
+    const next = toggled(get().favorites, key);
     set({ favorites: next });
     api.setList("favorites", next).catch((e) => get().notify(t("error.saveList", { error: (e as Error).message }), "error"));
   },
 
   togglePin: (path) => {
-    const pins = get().pins;
-    const next = pins.includes(path) ? pins.filter((p) => p !== path) : [...pins, path];
+    const next = toggled(get().pins, path);
     set({ pins: next });
     api.setList("watch", next).catch((e) => get().notify(t("error.saveList", { error: (e as Error).message }), "error"));
   },

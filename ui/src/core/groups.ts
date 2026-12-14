@@ -15,6 +15,7 @@
 // choice (same parent, same follow-up), low for labels that only meet at a busy
 // hub.
 
+import { push } from "./export";
 import { FLOW_KINDS, type StoryGraph } from "./graph";
 
 const MIN_LINK = 0.15; // neighbours less similar than this start a new scene
@@ -61,7 +62,7 @@ export function scenes(g: StoryGraph, maxGroup = MAX_GROUP): string[][] {
 
   const byFile = new Map<string, string[]>();
   for (const [k, n] of g.nodes) {
-    if (n.file != null && n.line != null) byFile.set(n.file, [...(byFile.get(n.file) ?? []), k]);
+    if (n.file != null && n.line != null) push(byFile, n.file, k);
   }
 
   const out: string[][] = [];

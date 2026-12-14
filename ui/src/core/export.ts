@@ -48,4 +48,9 @@ export function minBy<T>(items: T[], key: (x: T) => number): T {
   return items.reduce((best, x) => (key(x) < key(best) ? x : best));
 }
 
-
+/** Add `v` to the list kept under `k`. */
+export function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
+  const list = m.get(k);
+  if (list) list.push(v);
+  else m.set(k, [v]);
+}

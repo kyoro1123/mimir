@@ -10,6 +10,7 @@
 //   script   the order the author wrote: file, then line
 
 import type { StoryNode } from "../api";
+import { push } from "./export";
 import { FLOW_KINDS } from "./graph";
 
 type Nodes = Record<string, StoryNode>;
@@ -233,7 +234,7 @@ export function nameGroups(nodes: Nodes): { title: string; keys: string[] }[] | 
     let i = 1;
     while (i < w.length && count.get(w.slice(0, i).join(" "))! > GROUP_MAX) i++;
     const title = w.slice(0, i).join(" ");
-    groups.set(title, [...(groups.get(title) ?? []), k]);
+    push(groups, title, k);
   }
   return [...groups].map(([title, keys]) => ({ title, keys }));
 }

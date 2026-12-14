@@ -1,3 +1,5 @@
+// The game library: adding a game, and the top bar's menu to switch or remove one.
+
 import { useEffect, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { api } from "./api";

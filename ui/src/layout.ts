@@ -18,6 +18,7 @@
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { SceneGroup, StoryNode } from "./api";
+import { push } from "./core/export";
 import { FLOW_KINDS as STORY_FLOW } from "./core/graph";
 
 export const NODE_W = 220;
@@ -37,6 +38,23 @@ export type Arrangement = { sequence: string[]; frames: SceneGroup[]; straight: 
 const LAYOUT_KINDS = new Set([...STORY_FLOW, "shared", "ref"]);
 
 const elk = new ELK({ workerUrl: elkWorkerUrl });
+
+/** Top to bottom in layers, both on the map and around one scene. */
+const LAYERED = {
+  "elk.algorithm": "layered",
+  "elk.direction": "DOWN",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "70",
+  "elk.spacing.nodeNode": "36",
+  "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+};
+
+/** An edge; on the main line (both ends on it) ELK keeps it straight. */
+function elkEdge(a: string, b: string, straight: Set<string> | null): ElkExtendedEdge {
+  const edge: ElkExtendedEdge = { id: `${a}->${b}`, sources: [a], targets: [b] };
+  if (straight?.has(a) && straight.has(b)) edge.layoutOptions = { "elk.layered.priority.straightness": "10" };
+  return edge;
+}
 
 /** One connected part, laid out at the origin. */
 type Part = { w: number; h: number; positions: Positions; groups: Group[] };
@@ -73,11 +91,7 @@ export async function layoutGraph(
     for (const e of links(n)) join(n.key, e.to!);
   }
   const parts = new Map<string, StoryNode[]>();
-  for (const n of sorted) {
-    const r = find(n.key);
-    if (!parts.has(r)) parts.set(r, []);
-    parts.get(r)!.push(n);
-  }
+  for (const n of sorted) push(parts, find(n.key), n);
 
   const laid = await Promise.all(
     [...parts.values()].map((members): Promise<Part> | Part =>
@@ -141,11 +155,9 @@ async function layoutPart(
   for (const n of members)
     for (const e of links(n)) {
       if (!inPart.has(e.to!)) continue;
-      const id = `${n.key}->${e.to}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const edge: ElkExtendedEdge = { id, sources: [n.key], targets: [e.to!] };
-      if (straight?.has(n.key) && straight.has(e.to!)) edge.layoutOptions = { "elk.layered.priority.straightness": "10" };
+      const edge = elkEdge(n.key, e.to!, straight);
+      if (seen.has(edge.id)) continue;
+      seen.add(edge.id);
       const ga = groupOf.get(n.key);
       if (ga && ga === groupOf.get(e.to!)) frames.get(ga)!.edges!.push(edge);
       else rootEdges.push(edge);
@@ -153,16 +165,7 @@ async function layoutPart(
 
   const graph: ElkNode = {
     id: "part",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "DOWN",
-      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      "elk.padding": "[top=0,left=0,bottom=0,right=0]",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "70",
-      "elk.spacing.nodeNode": "36",
-      "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
-      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-    },
+    layoutOptions: { ...LAYERED, "elk.hierarchyHandling": "INCLUDE_CHILDREN", "elk.padding": "[top=0,left=0,bottom=0,right=0]" },
     children: top,
     edges: rootEdges,
   };
@@ -207,12 +210,11 @@ export async function layoutLocal(
 ): Promise<{ positions: Positions; keys: string[] }> {
   const succ = new Map<string, string[]>();
   const pred = new Map<string, string[]>();
-  const add = (m: Map<string, string[]>, a: string, b: string) => m.set(a, [...(m.get(a) ?? []), b]);
   for (const n of Object.values(nodes))
     for (const e of n.out)
       if (e.to && nodes[e.to] && e.to !== n.key && FLOW_KINDS.has(e.kind)) {
-        add(succ, n.key, e.to);
-        add(pred, e.to, n.key);
+        push(succ, n.key, e.to);
+        push(pred, e.to, n.key);
       }
 
   const layer = new Map([[focus, 0]]);
@@ -238,23 +240,11 @@ export async function layoutLocal(
   const edges = keys.flatMap((a) =>
     [...new Set(succ.get(a) ?? [])]
       .filter((b) => layer.has(b) && layer.get(b)! > layer.get(a)!)
-      .map((b): ElkExtendedEdge => ({
-        id: `${a}->${b}`,
-        sources: [a],
-        targets: [b],
-        ...(straight?.has(a) && straight.has(b) ? { layoutOptions: { "elk.layered.priority.straightness": "10" } } : {}),
-      })),
+      .map((b) => elkEdge(a, b, straight)),
   );
   const res = await elk.layout({
     id: "local",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "DOWN",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "70",
-      "elk.spacing.nodeNode": "36",
-      "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
-      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-    },
+    layoutOptions: LAYERED,
     children: keys.map((k) => ({ id: k, width: NODE_W, height: NODE_H })),
     edges,
   });

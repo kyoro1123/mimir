@@ -1,3 +1,5 @@
+// A titled frame behind the scenes of one group on the map; from far away only its title, large.
+
 import { memo, type CSSProperties } from "react";
 import { useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 

@@ -136,22 +136,12 @@ def _export_node(node):
     if isinstance(node, rast.Say):
         d["who"] = node.who
         d["what"] = node.what
-        ident = getattr(node, "identifier", None)
-        if ident:
-            d["tlid"] = ident
     elif isinstance(node, rast.Menu):
         items = []
         for item in node.items:
             text, cond, block = item[0], item[1], item[2]
-            items.append({
-                "text": text,
-                "cond": cond if cond != "True" else None,
-                "b": _block_first(block) if block is not None else None,
-                "caption": block is None,
-            })
+            items.append({"text": text, "cond": cond if cond != "True" else None, "b": _block_first(block)})
         d["items"] = items
-        if getattr(node, "set", None):
-            d["set"] = node.set
     elif isinstance(node, rast.If):
         d["entries"] = [{"cond": c, "b": _block_first(b)} for (c, b) in node.entries]
     elif isinstance(node, rast.While):
@@ -163,10 +153,7 @@ def _export_node(node):
     elif isinstance(node, rast.Call):
         d["target"] = node.label
         d["expr"] = bool(getattr(node, "expression", False))
-    elif isinstance(node, rast.Scene):
-        d["img"] = _imspec(node.imspec)
-        d["layer"] = getattr(node, "layer", None)
-    elif isinstance(node, rast.Show):
+    elif isinstance(node, (rast.Scene, rast.Show)):
         d["img"] = _imspec(node.imspec)
     elif isinstance(node, rast.Python):
         try:
@@ -234,10 +221,8 @@ def _resolve_image(d, depth=0):
     for c in children:
         r = _resolve_image(c, depth + 1)
         if r and r.get("file"):
-            if len(children) > 1:
-                r = dict(r, composite=True)
             return r
-    return {"kind": "unknown", "type": type(d).__name__}
+    return {"kind": "unknown"}
 
 
 _SCREEN_ACTION_RE = re.compile(r"""\b(Jump|Call|Start|Replay)\(\s*['"]([^'"]+)['"]""")
@@ -325,9 +310,6 @@ def build_export():
             "name": getattr(renpy.config, "name", None),
             "version": getattr(renpy.config, "version", None),
             "renpy": R.version(),
-            "python": sys.version.split()[0],
-            "gamedir": renpy.config.gamedir,
-            "savedir": getattr(renpy.config, "savedir", None),
         },
         "stats": {
             "stmts": len(stmts),
@@ -858,7 +840,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            first = {"evt": "pos", "stmt": sid(_state["pos"]), "level": _state["level"]}
+            first = {"evt": "pos", "stmt": sid(_state["pos"]), "level": _state["level"], "main_menu": not _in_game()}
             self.wfile.write(("data: %s\n\n" % json.dumps(first)).encode("utf-8"))
             self.wfile.flush()
             while True:
