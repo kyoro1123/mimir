@@ -1,7 +1,7 @@
-// How to read the map: a "?" in the top bar opens what the colours and lines
-// mean, and what the mouse does where nothing on screen says so.
+// How to read the map: a "?" in the top bar opens what the colours, icons and
+// lines mean, and what the mouse does where nothing on screen says so.
 
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Clapperboard, Flag, MessageSquare, Repeat, Split, type LucideIcon } from "lucide-react";
 import { usePopover } from "./hooks";
 import { useT, type Key } from "./i18n";
 
@@ -11,6 +11,14 @@ const CARDS: [string, Key][] = [
   ["selected", "help.selected"],
   ["unplayed", "help.unplayed"],
 ];
+/** The icons a card shows (NodeCard.tsx). */
+const ICONS: [LucideIcon, Key][] = [
+  [MessageSquare, "help.iconLines"],
+  [Split, "help.iconChoices"],
+  [Repeat, "help.iconLoop"],
+  [Flag, "help.iconStart"],
+  [Clapperboard, "help.iconMovie"],
+];
 /** A stretch of line, drawn as the canvas draws that kind (styles.css, .e-*). */
 const LINES: [string, Key][] = [
   ["choice", "help.choice"],
@@ -18,7 +26,15 @@ const LINES: [string, Key][] = [
   ["dynamic", "help.code"],
   ["learned", "help.learned"],
 ];
-const MOUSE: Key[] = ["help.click", "help.doubleClick", "help.clickLine", "help.sideButtons", "help.pan"];
+/** What the mouse does, and what comes of it. */
+const MOUSE: [Key, Key][] = [
+  ["help.click", "help.clickDo"],
+  ["help.doubleClick", "help.doubleClickDo"],
+  ["help.clickLine", "help.clickLineDo"],
+  ["help.clickEmpty", "help.clickEmptyDo"],
+  ["help.sideButtons", "help.sideButtonsDo"],
+  ["help.pan", "help.panDo"],
+];
 
 export function Help() {
   const t = useT();
@@ -37,6 +53,15 @@ export function Help() {
               {t(label)}
             </div>
           ))}
+          <h4>{t("help.icons")}</h4>
+          {ICONS.map(([Icon, label]) => (
+            <div key={label} className="help-row">
+              <span className="help-mark">
+                <Icon size={13} />
+              </span>
+              {t(label)}
+            </div>
+          ))}
           <h4>{t("help.lines")}</h4>
           {LINES.map(([kind, label]) => (
             <div key={kind} className={`help-row e-${kind}`}>
@@ -47,11 +72,14 @@ export function Help() {
             </div>
           ))}
           <h4>{t("help.mouse")}</h4>
-          {MOUSE.map((k) => (
-            <div key={k} className="help-row">
-              {t(k)}
-            </div>
-          ))}
+          <dl className="help-mouse">
+            {MOUSE.map(([action, result]) => (
+              <div key={action}>
+                <dt>{t(action)}</dt>
+                <dd>{t(result)}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
     </div>

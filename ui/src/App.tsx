@@ -11,7 +11,7 @@ import { Flow } from "./Flow";
 import { AddGame } from "./Games";
 import { useLang, useT } from "./i18n";
 import { LocalFlow } from "./LocalFlow";
-import { JumpNote, Toast } from "./Overlays";
+import { Toast } from "./Overlays";
 import { PANEL_WIDTH, SidePanel } from "./SidePanel";
 import { useStore } from "./store";
 import { Tips } from "./Tips";
@@ -97,7 +97,6 @@ export function App() {
         {positions && <Drawer />}
       </main>
       <Toast />
-      <JumpNote />
       <Tips />
     </div>
   );

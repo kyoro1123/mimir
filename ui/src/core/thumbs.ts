@@ -52,6 +52,12 @@ function cachedNames(dir: string): Promise<Set<string>> {
   return names;
 }
 
+/** Forget what is known of the thumbnails in `dir`: its files are gone. */
+export function forgetThumbs(dir: string): void {
+  listed.delete(dir);
+  for (const key of urls.keys()) if (key.startsWith(`${dir}|`)) urls.delete(key);
+}
+
 /** A URL for the thumbnail of a game image `width` pixels wide (at most). */
 export function thumbnail(dir: string, file: string, width: number, agent: Agent | null): Promise<string> {
   const key = `${dir}|${file}|${width}`;

@@ -3,11 +3,14 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
+import { remove } from "@tauri-apps/plugin-fs";
 import { NO_STATUS, type GameEntry, type LiveMsg, type NodeDetail, type Story, type StoryNode, type VarChild, type VarValue } from "../api";
 import type { Node } from "./graph";
 import { Library } from "./library";
 import { Project } from "./project";
 import { GameSession } from "./session";
+import { forgetThumbs } from "./thumbs";
+import { join } from "./files";
 import { t } from "../i18n";
 
 const listeners = new Set<(m: LiveMsg) => void>();
@@ -78,7 +81,7 @@ export const app = {
       await openGame(lib, root);
     }),
 
-  /** Forget the game and take the agent out of its folder. */
+  /** Forget the game, its cache included, and take the agent out of its folder. */
   removeGame: (root: string) =>
     serial(async () => {
       if (session?.project.root === root) {
@@ -86,6 +89,9 @@ export const app = {
         session = null;
       }
       await Project.open(root).then((p) => p.uninstallAgent(), () => {}); // folder gone: nothing to clean
+      const cache = await Project.cacheDir(root);
+      await remove(cache, { recursive: true }).catch(() => {}); // never opened: no cache
+      forgetThumbs(join(cache, "thumbs"));
       await (await library).remove(root);
       broadcast({ type: "game" });
       broadcast(statusMsg());

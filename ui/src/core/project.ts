@@ -54,10 +54,15 @@ export class Project {
     return join(this.dir, "export.json.gz");
   }
 
+  /** Where Mimir keeps what it knows of the game at `root`. */
+  static async cacheDir(root: string): Promise<string> {
+    const id = (await sha1(root.toLowerCase())).slice(0, 12);
+    return join(await dataRoot, "games", `${[...baseName(root)].slice(0, 40).join("")}-${id}`);
+  }
+
   static async open(root: string): Promise<Project> {
     if (!(await exists(join(root, "game")))) throw new Error(t("error.notRenpy", { path: root }));
-    const id = (await sha1(root.toLowerCase())).slice(0, 12);
-    const dir = join(await dataRoot, "games", `${[...baseName(root)].slice(0, 40).join("")}-${id}`);
+    const dir = await Project.cacheDir(root);
     const meta = (await readJson<Partial<Meta>>(join(dir, "meta.json"))) ?? {};
     return new Project(root, dir, {
       fingerprint: null, learned: [], favorites: [], watch: [], unlock: false, ...meta,
